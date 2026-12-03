@@ -882,10 +882,10 @@ void MainWindow::StartGameWithArgs(const game_info& game, QStringList args) {
 
     if (gamePath != "") {
         // AddRecentFiles(gamePath);
-        // For a ".zar" game root the eboot lives inside the archive, so probe the
-        // archive rather than the (non-existent) path on disk.
+        // For a ".zar"/".pkg" game root the eboot lives inside the archive, so
+        // probe the archive rather than the (non-existent) path on disk.
         const bool eboot_present =
-            Core::FileSys::IsZArchiveFile(basePath)
+            Core::FileSys::IsGameArchiveFile(basePath)
                 ? Core::FileSys::ReadGameFile(basePath, "eboot.bin").has_value()
                 : std::filesystem::exists(ebootPath);
         if (!eboot_present) {
@@ -1074,8 +1074,8 @@ void MainWindow::StartEmulatorExecutable(QString emulatorArg, QString gameArg,
                             gameFound = true;
                             break;
                         }
-                    } else if (Core::FileSys::IsZArchiveFile(entry.path())) {
-                        // "<title>.zar" is the archived form of the "<title>" folder,
+                    } else if (Core::FileSys::IsGameArchiveFile(entry.path())) {
+                        // "<title>.zar"/".pkg" is the archived form of the "<title>" folder,
                         // so compare against the stem and pass the archive itself.
                         if (entry.path().stem().string() == gameArg.toStdString()) {
                             gamePath = entry.path();
@@ -1128,7 +1128,7 @@ void MainWindow::StartEmulatorExecutable(QString emulatorArg, QString gameArg,
     m_ipc_client->startEmulator(fileInfo, args, workDir);
 
     GameInfo game = GameInfoTools::readGameInfo(
-        Core::FileSys::IsZArchiveFile(gamePath) ? gamePath : gamePath.parent_path());
+        Core::FileSys::IsGameArchiveFile(gamePath) ? gamePath : gamePath.parent_path());
     auto appVersion = game.app_ver;
     auto gameSerial = game.serial;
     auto patches = MemoryPatcher::readPatches(gameSerial, appVersion);

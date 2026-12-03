@@ -895,7 +895,7 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
 
     // Open Menu
     QMenu* open_menu = addMenu(tr("&Open Folder"));
-    // A ".zar" game root is a file, not a directory, so reveal its parent folder.
+    // A ".zar"/".pkg" game root is a file, not a directory, so reveal its parent folder.
     auto openFolderForPath = [](const std::string& path) {
         if (path.empty()) {
             return;
@@ -1127,22 +1127,29 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     QAction* edit_title = manage_game_menu->addAction(tr("&Rename in Game List..."));
     QAction* convert_to_zar = manage_game_menu->addAction(tr("&Convert to ZArchive (.zar)..."));
     convert_to_zar->setVisible(
-        !Core::FileSys::IsZArchiveFile(std::filesystem::path(current_game.path)));
+        !Core::FileSys::IsGameArchiveFile(std::filesystem::path(current_game.path)));
     QAction* convert_update_to_zar =
         manage_game_menu->addAction(tr("Convert &Update to ZArchive (.zar)..."));
     convert_update_to_zar->setVisible(
         !current_game.update_path.empty() &&
-        !Core::FileSys::IsZArchiveFile(std::filesystem::path(current_game.update_path)));
+        !Core::FileSys::IsGameArchiveFile(std::filesystem::path(current_game.update_path)));
     QAction* convert_from_zar = manage_game_menu->addAction(tr("&Extract from ZArchive (.zar)..."));
     convert_from_zar->setVisible(
         Core::FileSys::IsZArchiveFile(std::filesystem::path(current_game.path)));
-    QAction* browse_zar = manage_game_menu->addAction(tr("&Browse ZArchive Contents..."));
-    browse_zar->setVisible(Core::FileSys::IsZArchiveFile(std::filesystem::path(current_game.path)));
+    // A ".pkg" game is browsed with the same viewer as a ".zar" one.
+    const bool game_is_pkg = Core::FileSys::IsPkgFile(std::filesystem::path(current_game.path));
+    const bool update_is_pkg =
+        Core::FileSys::IsPkgFile(std::filesystem::path(current_game.update_path));
+    QAction* browse_zar = manage_game_menu->addAction(
+        game_is_pkg ? tr("&Browse PKG Contents...") : tr("&Browse ZArchive Contents..."));
+    browse_zar->setVisible(
+        Core::FileSys::IsGameArchiveFile(std::filesystem::path(current_game.path)));
     QAction* browse_update_zar =
-        manage_game_menu->addAction(tr("Browse &Update ZArchive Contents..."));
+        manage_game_menu->addAction(update_is_pkg ? tr("Browse &Update PKG Contents...")
+                                                  : tr("Browse &Update ZArchive Contents..."));
     browse_update_zar->setVisible(
         !current_game.update_path.empty() &&
-        Core::FileSys::IsZArchiveFile(std::filesystem::path(current_game.update_path)));
+        Core::FileSys::IsGameArchiveFile(std::filesystem::path(current_game.update_path)));
     manage_game_menu->addSeparator();
     QAction* dump_elf_info = manage_game_menu->addAction(tr("&Dump ELF Info from eboot.bin..."));
     QAction* module_elf_info = manage_game_menu->addAction(tr("ELF Info for a &Module..."));

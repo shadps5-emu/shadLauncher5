@@ -56,8 +56,10 @@ void ZArchiveViewerDialog::SetupUi() {
     QString archive_qpath;
     Common::FS::PathToQString(archive_qpath, m_archive_path);
 
-    setWindowTitle(
-        tr("ZArchive Viewer - %1").arg(QString::fromStdString(m_archive_path.filename().string())));
+    const QString file_name = QString::fromStdString(m_archive_path.filename().string());
+    setWindowTitle(Core::FileSys::IsPkgFile(m_archive_path)
+                       ? tr("PKG Viewer - %1").arg(file_name)
+                       : tr("ZArchive Viewer - %1").arg(file_name));
     resize(640, 520);
 
     auto* layout = new QVBoxLayout(this);

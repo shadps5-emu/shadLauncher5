@@ -35,12 +35,9 @@ s64 ComputeSizeFingerprint(const std::string& game_path) {
         }
     }
 
-    // Overlays may be either "<game>-UPDATE" folders or "<game>-UPDATE.zar"
-    // archives, so build the suffix off the stem with any ".zar" removed.
-    fs::path stem_path = game_path;
-    if (stem_path.extension() == ".zar") {
-        stem_path.replace_extension();
-    }
+    // Overlays may be "<game>-UPDATE" folders or "<game>-UPDATE.zar"/".pkg"
+    // archives, so build the suffix off the stem with any archive extension removed.
+    const fs::path stem_path = Core::FileSys::StripGameArchiveExtension(game_path);
 
     for (const auto& suffix : {"-UPDATE", "-patch"}) {
         fs::path extra_path = stem_path;
@@ -329,11 +326,11 @@ void GameListTable::Populate(const std::vector<game_info>& game_data,
                 }
             }
 
-            // Calculate main game size. A ".zar" game is a single file, so its
+            // Calculate main game size. A ".zar"/".pkg" game is a single file, so its
             // size on disk is just the file size rather than a directory walk.
             const std::filesystem::path game_path(game->info.path);
             uint64_t total_size = 0;
-            if (Core::FileSys::IsZArchiveFile(game_path)) {
+            if (Core::FileSys::IsGameArchiveFile(game_path)) {
                 std::error_code ec;
                 const auto sz = std::filesystem::file_size(game_path, ec);
                 total_size = ec ? 0ull : static_cast<uint64_t>(sz);
@@ -342,17 +339,15 @@ void GameListTable::Populate(const std::vector<game_info>& game_data,
             }
 
             // Check for "-UPDATE" and "-PATCH" folders/archives
-            std::filesystem::path stem_path = game_path;
-            if (stem_path.extension() == ".zar") {
-                stem_path.replace_extension();
-            }
+            const std::filesystem::path stem_path =
+                Core::FileSys::StripGameArchiveExtension(game_path);
             for (const auto& suffix : {"-UPDATE", "-patch"}) {
                 std::filesystem::path extra_path = stem_path;
                 extra_path += suffix;
 
                 const auto resolved_root = Core::FileSys::ResolveGameRoot(extra_path);
                 if (resolved_root.has_value() && (!cancel || !cancel->load())) {
-                    if (Core::FileSys::IsZArchiveFile(*resolved_root)) {
+                    if (Core::FileSys::IsGameArchiveFile(*resolved_root)) {
                         std::error_code ec;
                         const auto sz = std::filesystem::file_size(*resolved_root, ec);
                         total_size += ec ? 0ull : static_cast<uint64_t>(sz);

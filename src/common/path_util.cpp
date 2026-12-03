@@ -82,8 +82,8 @@ std::optional<fs::path> FindGameByID(const fs::path& dir, const std::string& gam
         return std::nullopt;
     }
 
-    // A game lives either in a folder named <game_id> or in a "<game_id>.zar"
-    // archive holding that same layout. HasParamFile() looks for
+    // A game lives either in a folder named <game_id>, in a "<game_id>.zar"
+    // archive holding that same layout, or in a "<game_id>.pkg" package. HasParamFile() looks for
     // sce_sys/param.json through the game backend, so the packed game is
     // recognised the same way the unpacked one is.
 
@@ -110,6 +110,15 @@ std::optional<fs::path> FindGameByID(const fs::path& dir, const std::string& gam
             Core::FileSys::IsZArchiveFile(zar_candidate) &&
             Core::FileSys::HasParamFile(zar_candidate)) {
             return zar_candidate;
+        }
+
+        // A PS5 package is read the same way, straight from the .pkg file.
+        for (const char* ext : {".pkg", ".PKG"}) {
+            if (const auto pkg_candidate = dir / (game_id + ext);
+                Core::FileSys::IsPkgFile(pkg_candidate) &&
+                Core::FileSys::HasParamFile(pkg_candidate)) {
+                return pkg_candidate;
+            }
         }
     }
 
