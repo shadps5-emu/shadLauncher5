@@ -38,6 +38,7 @@
 #include "core/file_format/ps5_pkg_extract.h"
 #include "core/file_format/ps5_pkg_image.h"
 #include "core/file_format/ps5_pkg_keys.h"
+#include "core/file_sys/game_backend.h"
 #include "gui_settings.h"
 #include "pkg_info_dialog.h"
 
@@ -433,11 +434,7 @@ std::filesystem::path ResolveDestination(QWidget* parent, EmulatorSettingsImpl& 
             return skip(QObject::tr("This is a patch; install the game %1 first.")
                             .arg(QString::fromStdString(title_id)));
         }
-        fs::path stem = *game;
-        if (stem.extension() == ".zar") {
-            stem.replace_extension();
-        }
-        fs::path dest = stem;
+        fs::path dest = Core::FileSys::StripGameArchiveExtension(*game);
         dest += "-patch";
         const std::string pkg_ver = info.param ? info.param->app_ver : std::string{};
         std::string have = InstalledVersion(dest);

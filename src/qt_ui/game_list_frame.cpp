@@ -870,8 +870,8 @@ void GameListFrame::OnParsingFinished() {
         GUIGameInfo game{};
         const std::filesystem::path entry_path(dir_or_elf);
         // A game root is either a directory or a single read-only ".zar" archive
-        // packing that same directory tree.
-        const bool is_archive = Core::FileSys::IsZArchiveFile(entry_path);
+        // or ".pkg" package holding that same directory tree.
+        const bool is_archive = Core::FileSys::IsGameArchiveFile(entry_path);
         game.info.path = GUI::Utils::NormalizePath(entry_path);
 
         // param.json has no field that marks add-on content: its
@@ -1079,7 +1079,7 @@ void GameListFrame::OnParsingFinished() {
 
             const std::filesystem::path candidate_path(entry.path);
             const bool valid_dir = Common::FS::FindParamPath(entry.path + "/sce_sys").has_value();
-            const bool valid_archive = Core::FileSys::IsZArchiveFile(candidate_path) &&
+            const bool valid_archive = Core::FileSys::IsGameArchiveFile(candidate_path) &&
                                        Core::FileSys::HasParamFile(candidate_path);
 
             // if (entry.is_from_file) { //TODO
@@ -1120,13 +1120,14 @@ void GameListFrame::OnRefreshFinished() {
     std::vector<game_info> filtered_games;
     filtered_games.reserve(m_game_data.size());
 
-    // An overlay may be packed as "<game>-UPDATE.zar", so compare on the stem
-    // with any ".zar" extension removed.
+    // An overlay may be packed as "<game>-UPDATE.zar" or ".pkg", so compare on
+    // the stem with any archive extension removed.
     auto strip_zar_suffix = [](const std::string& path) {
-        constexpr std::string_view suffix = ".zar";
-        if (path.size() >= suffix.size() &&
-            path.compare(path.size() - suffix.size(), suffix.size(), suffix) == 0) {
-            return path.substr(0, path.size() - suffix.size());
+        for (const std::string_view suffix : {".zar", ".pkg", ".PKG"}) {
+            if (path.size() >= suffix.size() &&
+                path.compare(path.size() - suffix.size(), suffix.size(), suffix) == 0) {
+                return path.substr(0, path.size() - suffix.size());
+            }
         }
         return path;
     };
@@ -1168,7 +1169,7 @@ void GameListFrame::OnRefreshFinished() {
 
             entry->info.update_path = other->info.path; // Store update path
 
-            if (Core::FileSys::IsZArchiveFile(std::filesystem::path(other->info.path))) {
+            if (Core::FileSys::IsGameArchiveFile(std::filesystem::path(other->info.path))) {
                 // An archived overlay has no browsable "sce_sys" directory; add_game
                 // already extracted its assets, so reuse those resolved paths.
                 if (!other->info.icon_path.empty() &&
@@ -1414,11 +1415,13 @@ QStringList GameListFrame::scanDirectories(const std::vector<std::filesystem::pa
                             results << scanDirectories({pth}, maxDepth, currentDepth + 1);
                         }
                     } else if (name.size() > 4 &&
-                               _wcsicmp(name.c_str() + (name.size() - 4), L".zar") == 0) {
-                        // A ".zar" archive stands in for a game directory, so accept it
-                        // when it packs its own sce_sys/param.json.
+                               (_wcsicmp(name.c_str() + (name.size() - 4), L".zar") == 0 ||
+                                _wcsicmp(name.c_str() + (name.size() - 4), L".pkg") == 0)) {
+                        // A ".zar" archive or ".pkg" package stands in for a game
+                        // directory, so accept it when it holds its own sce_sys/param.json.
                         const std::filesystem::path zar_path(full);
-                        if (Core::FileSys::IsZArchiveFile(zar_path) &&
+                        if ((Core::FileSys::IsZArchiveFile(zar_path) ||
+                             Core::FileSys::IsListablePkgFile(zar_path)) &&
                             Core::FileSys::HasParamFile(zar_path)) {
                             results << QString::fromWCharArray(full.c_str());
                         }
@@ -1469,11 +1472,13 @@ QStringList GameListFrame::scanDirectories(const std::vector<std::filesystem::pa
                     results << scanDirectories({fullPath.toStdString()}, maxDepth,
                                                currentDepth + 1);
                 }
-            } else if (fullPath.endsWith(".zar", Qt::CaseInsensitive)) {
-                // A ".zar" archive stands in for a game directory, so accept it
-                // when it packs its own sce_sys/param.json.
+            } else if (fullPath.endsWith(".zar", Qt::CaseInsensitive) ||
+                       fullPath.endsWith(".pkg", Qt::CaseInsensitive)) {
+                // A ".zar" archive or ".pkg" package stands in for a game
+                // directory, so accept it when it holds its own sce_sys/param.json.
                 const std::filesystem::path zar_path = fullPath.toStdString();
-                if (Core::FileSys::IsZArchiveFile(zar_path) &&
+                if ((Core::FileSys::IsZArchiveFile(zar_path) ||
+                     Core::FileSys::IsListablePkgFile(zar_path)) &&
                     Core::FileSys::HasParamFile(zar_path)) {
                     results << fullPath;
                 }
@@ -1845,7 +1850,7 @@ void GameListFrame::requestShortcut(const GameInfo& currentInfo, QString emuPath
     QString targetPath;
     Common::FS::PathToQString(targetPath, currentInfo.path);
     QString ebootPath = targetPath + "/eboot.bin";
-    if (Core::FileSys::IsZArchiveFile(currentInfo.path)) {
+    if (Core::FileSys::IsGameArchiveFile(currentInfo.path)) {
         ebootPath = targetPath;
     }
 

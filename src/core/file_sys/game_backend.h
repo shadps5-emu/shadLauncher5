@@ -51,8 +51,27 @@ inline constexpr std::string_view TrophyRelDir = "sce_sys/trophy2";
 // True if path is a regular file with a ".zar" extension
 [[nodiscard]] bool IsZArchiveFile(const std::filesystem::path& path);
 
-// Resolves a candidate game/overlay root to an existing directory or .zar
-// archive file
+// True if path is a regular file with a ".pkg" extension (any case) that
+// starts with a PS5 package header
+[[nodiscard]] bool IsPkgFile(const std::filesystem::path& path);
+
+// True if path is a .pkg that belongs in the game list: a base game, or an
+// update named like an overlay ("<game>-UPDATE.pkg" / "<game>-patch.pkg").
+// Add-on (DLC) packages and loosely named updates are left out so they do not
+// show up as games of their own.
+[[nodiscard]] bool IsListablePkgFile(const std::filesystem::path& path);
+
+// True if path is a single-file game root (.zar or .pkg) rather than a folder
+[[nodiscard]] bool IsGameArchiveFile(const std::filesystem::path& path);
+
+// Strips a trailing ".zar" or ".pkg" (any case) so overlay suffixes
+// ("-UPDATE", "-patch") can be appended to an archive's stem the same way
+// they are to a folder. Other paths are returned unchanged.
+[[nodiscard]] std::filesystem::path StripGameArchiveExtension(const std::filesystem::path& path);
+
+// Resolves a candidate game/overlay root to an existing directory, .zar
+// archive or .pkg package file. A bare root also matches "<root>.zar" and
+// then "<root>.pkg".
 [[nodiscard]] std::optional<std::filesystem::path> ResolveGameRoot(
     const std::filesystem::path& root);
 

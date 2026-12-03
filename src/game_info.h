@@ -50,15 +50,11 @@ static QString GetRegion(char region) {
     }
 }
 
-// Strips a trailing ".zar" extension so overlay suffixes ("-UPDATE", "-patch")
-// can be appended to the stem of an archive the same way they are to a folder.
+// Strips a trailing ".zar" / ".pkg" extension so overlay suffixes ("-UPDATE",
+// "-patch") can be appended to the stem of an archive the same way they are to
+// a folder.
 static std::filesystem::path StripZArchiveExtension(const std::filesystem::path& path) {
-    if (path.extension() == ".zar") {
-        std::filesystem::path stripped = path;
-        stripped.replace_extension();
-        return stripped;
-    }
-    return path;
+    return Core::FileSys::StripGameArchiveExtension(path);
 }
 
 static void SceUpdateChecker(const std::string sceItem, std::string& gameItem,
@@ -68,7 +64,7 @@ static void SceUpdateChecker(const std::string sceItem, std::string& gameItem,
     std::filesystem::path game_folder_path = game_folder;
     const std::string rel_path = "sce_sys/" + sceItem;
 
-    // Each candidate may be either a plain folder or a ".zar" archive;
+    // Each candidate may be a plain folder, a ".zar" archive or a ".pkg";
     // ResolveGameRoot picks whichever exists and ResolveGameFilePath extracts
     // the entry to the cache dir when it lives inside an archive.
     for (const auto& candidate : {update_folder, patch_folder, game_folder_path}) {

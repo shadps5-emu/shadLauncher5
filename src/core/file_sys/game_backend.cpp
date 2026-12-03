@@ -2,12 +2,17 @@
 // SPDX-FileCopyrightText: Copyright 2026 shadLauncher5 Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <system_error>
 
 #include "common/logging/log.h"
 #include "common/path_util.h"
+#include "core/file_format/ps5_pkg.h"
+#include "core/file_format/ps5_pkg_extract.h"
 #include "core/file_sys/backends/host_directory_backend.h"
+#include "core/file_sys/backends/pkg_backend.h"
 #include "core/file_sys/backends/zarchive_backend.h"
 #include "core/file_sys/game_backend.h"
 
@@ -18,18 +23,73 @@ bool IsZArchiveFile(const std::filesystem::path& path) {
     return path.extension() == ".zar" && std::filesystem::is_regular_file(path, ec) && !ec;
 }
 
+namespace {
+std::string LowerExtension(const std::filesystem::path& path) {
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext;
+}
+} // namespace
+
+bool IsPkgFile(const std::filesystem::path& path) {
+    std::error_code ec;
+    return LowerExtension(path) == ".pkg" && std::filesystem::is_regular_file(path, ec) && !ec &&
+           PS5Pkg::LooksLikePackage(path);
+}
+
+bool IsListablePkgFile(const std::filesystem::path& path) {
+    if (!IsPkgFile(path)) {
+        return false;
+    }
+    const PS5Pkg::PkgInfo info = PS5Pkg::ReadPkgInfo(path);
+    if (!info.error.empty()) {
+        return false;
+    }
+    switch (PS5Pkg::GetInstallKind(info)) {
+    case PS5Pkg::InstallKind::Game:
+        return true;
+    case PS5Pkg::InstallKind::Patch: {
+        const std::string stem = path.stem().string();
+        return stem.ends_with("-UPDATE") || stem.ends_with("-patch");
+    }
+    case PS5Pkg::InstallKind::AddOn:
+    default:
+        return false;
+    }
+}
+
+bool IsGameArchiveFile(const std::filesystem::path& path) {
+    return IsZArchiveFile(path) || IsPkgFile(path);
+}
+
+std::filesystem::path StripGameArchiveExtension(const std::filesystem::path& path) {
+    const std::string ext = LowerExtension(path);
+    if (path.extension() == ".zar" || ext == ".pkg") {
+        std::filesystem::path stripped = path;
+        stripped.replace_extension();
+        return stripped;
+    }
+    return path;
+}
+
 std::optional<std::filesystem::path> ResolveGameRoot(const std::filesystem::path& root) {
     std::error_code ec;
     if (std::filesystem::is_directory(root, ec)) {
         return root;
     }
-    if (IsZArchiveFile(root)) {
+    if (IsGameArchiveFile(root)) {
         return root;
     }
-    std::filesystem::path with_ext = root;
-    with_ext += ".zar";
-    if (IsZArchiveFile(with_ext)) {
-        return with_ext;
+    std::filesystem::path with_zar = root;
+    with_zar += ".zar";
+    if (IsZArchiveFile(with_zar)) {
+        return with_zar;
+    }
+    std::filesystem::path with_pkg = root;
+    with_pkg += ".pkg";
+    if (IsPkgFile(with_pkg)) {
+        return with_pkg;
     }
     return std::nullopt;
 }
@@ -42,6 +102,14 @@ std::unique_ptr<IGameBackend> OpenGameBackend(const std::filesystem::path& root)
 
     if (IsZArchiveFile(*resolved)) {
         auto backend = std::make_unique<ZArchiveGameBackend>(*resolved);
+        if (!backend->IsOpen()) {
+            return nullptr;
+        }
+        return backend;
+    }
+
+    if (IsPkgFile(*resolved)) {
+        auto backend = std::make_unique<PkgGameBackend>(*resolved);
         if (!backend->IsOpen()) {
             return nullptr;
         }
@@ -93,6 +161,7 @@ std::optional<std::filesystem::path> ResolveGameFilePath(const std::filesystem::
 
     const std::string archive_key = std::to_string(
         std::hash<std::string>{}(std::filesystem::absolute(backend->RootPath()).string()));
+    // Files pulled out of an archive (.zar or .pkg) are cached per archive.
     const std::filesystem::path cache_dir =
         Common::FS::GetUserPath(Common::FS::PathType::CacheDir) / "zar_meta" / archive_key;
     const std::filesystem::path dest = cache_dir / std::filesystem::path(rel_path);
