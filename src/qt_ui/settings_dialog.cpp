@@ -521,8 +521,8 @@ void SettingsDialog::LoadValuesFromConfig() {
     ui->logFilterLineEdit->setText(QString::fromStdString(m_emu_settings->GetLogFilter()));
     {
         // Index 0 is "(default)" and stands for the empty string.
-        const int idx =
-            ui->logFlushLevelComboBox->findText(QString::fromStdString(m_emu_settings->GetLogFlushLevel()));
+        const int idx = ui->logFlushLevelComboBox->findText(
+            QString::fromStdString(m_emu_settings->GetLogFlushLevel()));
         ui->logFlushLevelComboBox->setCurrentIndex(idx > 0 ? idx : 0);
     }
     ui->separateLogFilesCheckbox->setChecked(m_emu_settings->IsLogSeparate());

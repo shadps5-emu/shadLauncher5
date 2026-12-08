@@ -3,6 +3,7 @@
 
 #include "log_classes_dialog.h"
 
+#include <iterator>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFont>
@@ -12,7 +13,6 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
-#include <iterator>
 
 namespace {
 

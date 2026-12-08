@@ -17,8 +17,8 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
-#include <QTableWidgetItem>
 #include <QTabWidget>
+#include <QTableWidgetItem>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolBar>
@@ -232,7 +232,7 @@ private:
     qreal m_text_factor;
     // Logger
     QSplitter* splitter;
-    QTabWidget* logTabs;  // "Log" (everything) and "TTY" (game output only)
+    QTabWidget* logTabs; // "Log" (everything) and "TTY" (game output only)
     QTextEdit* logDisplay;
     QTextEdit* ttyDisplay;
     //

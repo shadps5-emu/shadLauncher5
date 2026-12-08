@@ -1835,8 +1835,8 @@ void GameListFrame::PrintLog(QString entry, QColor textColor) {
     QScrollBar* sb = logDisplay->verticalScrollBar();
     sb->setValue(sb->maximum());
 
-    // The emulator prefixes every line with its log class: "[Tty] <Info> (thread) file:line fn: msg".
-    // The TTY tab gets those lines on their own, reduced to the game's message.
+    // The emulator prefixes every line with its log class: "[Tty] <Info> (thread) file:line fn:
+    // msg". The TTY tab gets those lines on their own, reduced to the game's message.
     if (entry.startsWith(QStringLiteral("[Tty]"))) {
         static const QRegularExpression tty_message(
             QStringLiteral(R"(^\[Tty\]\s+<\w+>\s+\(.*?\)\s+\S+:\d+\s+\S+?:\s(.*)$)"));
