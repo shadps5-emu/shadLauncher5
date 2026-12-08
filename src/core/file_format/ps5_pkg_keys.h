@@ -44,14 +44,17 @@ struct OuterFile {
     std::vector<u64> indirect_blocks;
     std::vector<Common::Crypto::Digest256> indirect_hashes;
     bool wide_pointers = false;
+    // An unsigned image's pointers are bare 32-bit block numbers, with no hash to check.
+    bool hashed_pointers = true;
     BlockCheck first_block = BlockCheck::NotChecked;
     bool data_sectors = false; // true: sector = block; false: sector = block | 1 << 47
 };
 
 struct KeyCheck {
     bool verified = false;
-    bool plaintext = false; // the image is not encrypted at all
-    std::string error;      // why verification failed or was not possible
+    bool plaintext = false;      // the image is not encrypted at all
+    bool unsigned_image = false; // its blocks carry no hashes, so nothing could be verified
+    std::string error;           // why verification failed or was not possible
     std::string scheme;
     std::string ekpfs_fingerprint; // first 4 bytes, hex
     std::string passcode;

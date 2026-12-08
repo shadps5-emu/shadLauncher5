@@ -44,6 +44,15 @@ struct DinodeLayout {
 };
 constexpr DinodeLayout kSigned32 = {0x2C8, 0x60, 0x64, 36, false};
 constexpr DinodeLayout kSigned64 = {0x310, 0x60, 0x68, 40, true};
+// "unsigned": bare 32-bit block numbers.
+constexpr DinodeLayout kUnsigned32 = {0xA8, 0x60, 0x64, 4, false};
+
+const DinodeLayout& PointerLayout(bool hashed, bool wide) {
+    if (!hashed) {
+        return kUnsigned32;
+    }
+    return wide ? kSigned64 : kSigned32;
+}
 
 constexpr u32 kDirentFile = 2;
 constexpr u32 kDirentDir = 3;
@@ -120,12 +129,19 @@ private:
 struct Keys {
     Common::Crypto::Aes128 data;
     Common::Crypto::Aes128 tweak;
-    Digest256 sign{};       // HMAC key for images signed the classic way
-    bool plaintext = false; // the image is stored unencrypted
+    Digest256 sign{};            // HMAC key for images signed the classic way
+    bool plaintext = false;      // the image is stored unencrypted
+    bool unsigned_image = false; // no hashes: every block is taken as it reads
 };
 
 bool BlockMatches(const Keys& keys, std::span<const u8> plain, const Digest256& stored,
                   bool* hmac) {
+    if (keys.unsigned_image) {
+        if (hmac != nullptr) {
+            *hmac = false;
+        }
+        return true;
+    }
     if (Common::Crypto::Sha3_256(plain) == stored) {
         if (hmac != nullptr) {
             *hmac = false;
@@ -170,10 +186,14 @@ struct Pointer {
     u64 block = 0;
 };
 
-Pointer ReadPointer(const u8* p, bool wide) {
+Pointer ReadPointer(const u8* p, const DinodeLayout& layout) {
     Pointer ptr;
+    if (layout.pointer_size == 4) {
+        ptr.block = Le32(p);
+        return ptr;
+    }
     std::memcpy(ptr.hash.data(), p, ptr.hash.size());
-    ptr.block = wide ? Le64(p + 32) : Le32(p + 32);
+    ptr.block = layout.wide ? Le64(p + 32) : Le32(p + 32);
     return ptr;
 }
 
@@ -187,23 +207,26 @@ struct Inode {
     std::vector<Pointer> indirect; // single, double, triple, ... indirect blocks
 };
 
-Inode ParseInode(const u8* p, const DinodeLayout& layout) {
+Inode ParseInode(const u8* p, const DinodeLayout& layout, u32 block_size) {
     Inode ino;
     ino.mode = Le16(p);
     ino.flags = Le32(p + 4);
     ino.size = Le64(p + 8);
     ino.logical_size = Le64(p + 16);
     ino.block_count = layout.wide ? Le64(p + layout.blocks_offset) : Le32(p + layout.blocks_offset);
+    if (ino.block_count == 0 && layout.pointer_size == 4) {
+        // Unsigned images may leave it 0: the size tells.
+        ino.block_count = (ino.size + block_size - 1) / block_size;
+    }
     const size_t n = static_cast<size_t>(std::min<u64>(ino.block_count, kDirectBlocks));
     for (size_t i = 0; i < n; i++) {
         ino.direct.push_back(
-            ReadPointer(p + layout.pointers_offset + i * layout.pointer_size, layout.wide));
+            ReadPointer(p + layout.pointers_offset + i * layout.pointer_size, layout));
     }
     if (ino.block_count > kDirectBlocks) {
         for (size_t i = 0; i < kIndirectLevels; i++) {
-            ino.indirect.push_back(
-                ReadPointer(p + layout.pointers_offset + (kDirectBlocks + i) * layout.pointer_size,
-                            layout.wide));
+            ino.indirect.push_back(ReadPointer(
+                p + layout.pointers_offset + (kDirectBlocks + i) * layout.pointer_size, layout));
         }
     }
     return ino;
@@ -225,7 +248,8 @@ KeyCheck VerifyKeys(const PkgInfo& info, std::string_view passcode) {
     if (!info.has_fih) {
         return fail("Only finalized packages (FIH) can be verified.");
     }
-    if (!info.outer_pfs.found || info.outer_pfs.offset <= info.pfs_offset) {
+    // The superblock follows the data in data-first images, and starts the region in older ones.
+    if (!info.outer_pfs.found || info.outer_pfs.offset < info.pfs_offset) {
         return fail(retail ? "The filesystem header is encrypted, so this is a genuine retail "
                              "package; its keys are console keys."
                            : "The package's filesystem header was not found where expected.");
@@ -248,10 +272,12 @@ KeyCheck VerifyKeys(const PkgInfo& info, std::string_view passcode) {
     if (block_size < 0x1000 || block_size > (1u << 20) || (block_size & 0xFFF) != 0) {
         return fail(fmt::format("Unexpected filesystem block size 0x{:X}.", block_size));
     }
-    if ((info.outer_pfs.mode & 0x1) == 0) {
-        return fail("The filesystem is not signed, so its blocks carry no hashes to check.");
+    const bool unsigned_image = !info.outer_pfs.IsSigned();
+    if (unsigned_image && info.outer_pfs.Is64Bit()) {
+        return fail("Unsigned filesystems with 64-bit inodes are not supported yet.");
     }
-    const DinodeLayout& layout = info.outer_pfs.Is64Bit() ? kSigned64 : kSigned32;
+    const DinodeLayout& layout =
+        unsigned_image ? kUnsigned32 : (info.outer_pfs.Is64Bit() ? kSigned64 : kSigned32);
     const u64 inode_count = Le64(&sb[kSbInodeCount]);
     const u64 inode_blocks = Le64(&sb[kSbInodeBlockCount]);
     if (inode_count == 0 || inode_count > kMaxInodes || inode_blocks == 0 ||
@@ -266,7 +292,7 @@ KeyCheck VerifyKeys(const PkgInfo& info, std::string_view passcode) {
     for (u64 i = 0; i < inode_blocks; i++) {
         table.push_back(ReadPointer(
             &sb[kSbInodeTableDinode + kSigned64.pointers_offset + i * kSigned64.pointer_size],
-            true));
+            kSigned64));
     }
 
     Reader reader(info, image, block_size);
@@ -297,10 +323,31 @@ KeyCheck VerifyKeys(const PkgInfo& info, std::string_view passcode) {
         return h(buf);
     };
     std::optional<Keys> keys;
+    if (unsigned_image) {
+        // Nothing to check keys against: the image is read as it is stored, if its root
+        // directory reads as one. Encrypted unsigned images would need their keys guessed.
+        const Inode root = ParseInode(raw.data(), layout, block_size);
+        std::vector<u8> listing;
+        const bool root_is_dir = (root.mode & 0xF000) == 0x4000 && !root.direct.empty() &&
+                                 reader.ReadBlock(root.direct[0].block, listing) &&
+                                 Le32(&listing[4]) == 4 && Le32(&listing[8]) == 1 &&
+                                 listing[16] == '.';
+        if (!root_is_dir) {
+            return fail("The filesystem is not signed and its root directory does not read as "
+                        "plaintext, so its keys cannot be checked.");
+        }
+        const Common::Crypto::Aes128 unused(std::span<const u8, 16>(seed.data(), 16));
+        keys.emplace(Keys{unused, unused, {}, true, true});
+        plain = raw;
+        result.plaintext = true;
+        result.unsigned_image = true;
+        result.scheme = "none: unencrypted, unsigned image";
+        result.ekpfs_fingerprint = "-";
+    }
     // Some fake-package builders leave the image unencrypted, mark the
     // superblock's seed with "PPRPLAIN-NOAUTH!" and still set the encrypted
     // mode bit. Such an image is recognised by its inode table hashing as is.
-    if (Common::Crypto::Sha3_256(raw) == table[0].hash) {
+    if (!keys && Common::Crypto::Sha3_256(raw) == table[0].hash) {
         const Common::Crypto::Aes128 unused(std::span<const u8, 16>(seed.data(), 16));
         keys.emplace(Keys{unused, unused, {}, true});
         plain = raw;
@@ -376,7 +423,7 @@ KeyCheck VerifyKeys(const PkgInfo& info, std::string_view passcode) {
         if (n >= inode_count || at + layout.size > inode_table.size()) {
             return std::nullopt;
         }
-        return ParseInode(&inode_table[at], layout);
+        return ParseInode(&inode_table[at], layout, block_size);
     };
 
     // Walk the directory tree from the super-root (inode 0).
@@ -437,6 +484,7 @@ KeyCheck VerifyKeys(const PkgInfo& info, std::string_view passcode) {
                     file.indirect_hashes.push_back(p.hash);
                 }
                 file.wide_pointers = layout.wide;
+                file.hashed_pointers = !unsigned_image;
                 if (!file.is_dir && !node->direct.empty()) {
                     result.blocks_checked++;
                     if (!reader.ReadBlock(node->direct[0].block, raw)) {
@@ -464,6 +512,14 @@ KeyCheck VerifyKeys(const PkgInfo& info, std::string_view passcode) {
         }
     };
     walk(walk, 0, {}, 0);
+    // Without a super-root, inode 0 is uroot itself.
+    const bool has_uroot = std::any_of(result.files.begin(), result.files.end(),
+                                       [](const auto& f) { return f.is_dir && f.path == "uroot"; });
+    if (unsigned_image && !has_uroot) {
+        for (auto& file : result.files) {
+            file.path = "uroot/" + file.path;
+        }
+    }
 
     if (result.files.empty()) {
         return fail("The keys matched, but the directory tree could not be read.");
@@ -496,7 +552,7 @@ std::optional<std::vector<u8>> ReadOuterFile(const PkgInfo& info, const KeyCheck
     }
     Reader reader(info, keys.image_offset, keys.block_size);
     const Keys k{Common::Crypto::Aes128(keys.data_key), Common::Crypto::Aes128(keys.tweak_key),
-                 keys.sign_key, keys.plaintext};
+                 keys.sign_key, keys.plaintext, keys.unsigned_image};
     std::vector<u8> out, raw, plain;
     for (size_t i = 0; i < file.blocks.size(); i++) {
         if (!reader.ReadBlock(file.blocks[i], raw)) {
@@ -699,7 +755,7 @@ struct OuterFileReader::Impl {
     Impl(const PkgInfo& i, const KeyCheck& c, const OuterFile& f)
         : info(i), keys(c), file(f),
           k{Common::Crypto::Aes128(c.data_key), Common::Crypto::Aes128(c.tweak_key), c.sign_key,
-            c.plaintext},
+            c.plaintext, c.unsigned_image},
           reader(i, c.image_offset, c.block_size) {}
 
     // Appends the data block numbers below an indirect block of `level`
@@ -714,10 +770,10 @@ struct OuterFileReader::Impl {
             why = fmt::format("Indirect block {} failed its hash check.", block);
             return false;
         }
-        const DinodeLayout& layout = file.wide_pointers ? kSigned64 : kSigned32;
+        const DinodeLayout& layout = PointerLayout(file.hashed_pointers, file.wide_pointers);
         const size_t per_block = table.size() / layout.pointer_size;
         for (size_t i = 0; i < per_block && blocks.size() < want; i++) {
-            const Pointer ptr = ReadPointer(&table[i * layout.pointer_size], layout.wide);
+            const Pointer ptr = ReadPointer(&table[i * layout.pointer_size], layout);
             if (level == 0) {
                 blocks.push_back(ptr.block);
             } else if (!Expand(ptr.block, ptr.hash, level - 1, want, why)) {

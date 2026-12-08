@@ -91,8 +91,39 @@ bool NapsLayout::Parse(std::span<const u8> data, u64 stored_size, std::string* p
     const u64 ublocks = (w0 >> 32) & 0xFFFFFF;
     const u64 outer = w1 & 0xFFFFFF;
     const u64 records = ((w1 >> 24) & 0xFFFFFF) + 2;
-    if (((w0 >> 24) & 3) != 2) {
+    const u64 compression = (w0 >> 24) & 3;
+    if (compression != 0 && compression != 2) {
         return fail("The layout uses an unknown compression type.");
+    }
+    if (compression == 0) {
+        // Stored: only the regions, which pfs_image.dat holds as they are.
+        const u64 stored_region_pos = 16 + outer * 8 + shuffles * 8;
+        if (stored_region_pos + entries * 6 > data.size()) {
+            return fail("The layout file is truncated.");
+        }
+        stored = true;
+        u64 previous = 0;
+        for (u64 i = 0; i < entries; i++) {
+            const u8* e = data.data() + stored_region_pos + i * 6;
+            const u64 at = LeN(e, 5);
+            if (at < previous) {
+                return fail("The layout's file offsets are out of order.");
+            }
+            if (i + 1 < entries) {
+                const u8* next = e + 6;
+                regions.push_back(NapsRegion{
+                    .offset = at,
+                    .size = LeN(next, 5) - at,
+                    .hole = (e[5] & kRegionHole) != 0,
+                });
+            }
+            previous = at;
+        }
+        image_size = previous;
+        if (image_size > stored_size) {
+            return fail("The layout's image is larger than pfs_image.dat.");
+        }
+        return true;
     }
     const u64 region_pos = 16 + outer * 8 + shuffles * 8;
     const u64 index_pos = region_pos + entries * 6;
@@ -385,6 +416,10 @@ bool InnerImage::Read(u64 offset, std::span<u8> out, std::string* problem) {
         const size_t n = std::min(out.size() - done, block_out - in_block);
         if (r->hole) {
             std::memset(out.data() + done, 0, n);
+        } else if (layout_.stored) {
+            if (!image_->Read(pos, std::span<u8>{out.data() + done, n}, &why)) {
+                break;
+            }
         } else if (!DecodeBlock(r->first_block + static_cast<size_t>(k), block_out, block, why)) {
             break;
         } else {

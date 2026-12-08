@@ -40,6 +40,9 @@ struct NapsRegion {
 
 struct NapsLayout {
     u64 image_size = 0; // size of the inner image
+    // Compression type 0: nothing is compressed, an offset in the inner image is one in
+    // pfs_image.dat, and there are no blocks.
+    bool stored = false;
     std::vector<NapsRegion> regions;
     std::vector<NapsBlock> blocks;
 
