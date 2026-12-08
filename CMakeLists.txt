@@ -328,6 +328,8 @@ set(QT_UI src/qt_ui/settings.cpp
           src/qt_ui/cheats_patches_repository_config.h
           src/qt_ui/background_music_player.cpp
           src/qt_ui/background_music_player.h
+          src/qt_ui/log_classes_dialog.cpp
+          src/qt_ui/log_classes_dialog.h
           src/qt_ui/log_presets_dialog.cpp
           src/qt_ui/log_presets_dialog.h
           src/qt_ui/trophy_viewer.cpp

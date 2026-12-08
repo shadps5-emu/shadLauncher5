@@ -938,10 +938,70 @@
                    </property>
                   </widget>
                  </item>
+                 <item>
+                  <widget class="QPushButton" name="logClassesButton">
+                   <property name="text">
+                    <string>Recommended Classes...</string>
+                   </property>
+                  </widget>
+                 </item>
                 </layout>
                </widget>
               </item>
              </layout>
+            </item>
+            <item>
+             <widget class="QGroupBox" name="logFlushLevelGroupBox">
+              <property name="title">
+               <string>Log Flush Level</string>
+              </property>
+              <layout class="QVBoxLayout" name="logFlushLevelBoxLayout">
+               <item>
+                <widget class="QComboBox" name="logFlushLevelComboBox">
+                 <item>
+                  <property name="text">
+                   <string>(default)</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>trace</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>debug</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>info</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>warning</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>error</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>critical</string>
+                  </property>
+                 </item>
+                 <item>
+                  <property name="text">
+                   <string>off</string>
+                  </property>
+                 </item>
+                </widget>
+               </item>
+              </layout>
+             </widget>
             </item>
             <item>
              <widget class="QGroupBox" name="logTypeGroupBox">

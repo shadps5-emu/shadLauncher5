@@ -18,6 +18,7 @@
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTableWidgetItem>
+#include <QTabWidget>
 #include <QTextEdit>
 #include <QTimer>
 #include <QToolBar>
@@ -231,7 +232,9 @@ private:
     qreal m_text_factor;
     // Logger
     QSplitter* splitter;
+    QTabWidget* logTabs;  // "Log" (everything) and "TTY" (game output only)
     QTextEdit* logDisplay;
+    QTextEdit* ttyDisplay;
     //
     bool m_draw_compat_status_to_grid = false;
     enum class DeleteType {

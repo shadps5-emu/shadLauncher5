@@ -49,11 +49,14 @@ public:
 private:
     void onStderr();
     void onStdout();
+    // Emits every complete line in stdoutBuffer; with final set, also the unterminated rest.
+    void emitStdoutLines(bool final);
     void onProcessClosed();
     void writeLine(const QString& text);
 
     QProcess* process = nullptr;
-    QByteArray buffer;
+    QByteArray buffer;       // stderr, until a full line has arrived
+    QByteArray stdoutBuffer; // stdout, until a full line has arrived
     bool pendingRestart = false;
 
     ParsingState parsingState;

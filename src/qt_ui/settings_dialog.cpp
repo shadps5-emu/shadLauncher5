@@ -13,6 +13,7 @@
 #include "game_info.h"
 #include "gui_application.h"
 #include "gui_settings.h"
+#include "log_classes_dialog.h"
 #include "log_presets_dialog.h"
 #ifdef ENABLE_UPDATER
 #include "qt_ui/check_update.h"
@@ -155,6 +156,9 @@ SettingsDialog::SettingsDialog(std::shared_ptr<GUISettings> gui_settings,
     SubscribeHelpText(ui->logFilter, helptexts.settings.log_filter);
     SubscribeHelpText(ui->logFilterLineEdit, helptexts.settings.log_filter);
     SubscribeHelpText(ui->logPresetsButton, helptexts.settings.log_presets);
+    SubscribeHelpText(ui->logClassesButton, helptexts.settings.log_classes);
+    SubscribeHelpText(ui->logFlushLevelGroupBox, helptexts.settings.log_flush_level);
+    SubscribeHelpText(ui->logFlushLevelComboBox, helptexts.settings.log_flush_level);
     SubscribeHelpText(ui->enableLoggingCheckBox, helptexts.settings.log_enable);
     SubscribeHelpText(ui->logOpenLocationButton, helptexts.settings.log_open_location);
     SubscribeHelpText(ui->separateLogFilesCheckbox, helptexts.settings.log_separate_files);
@@ -467,6 +471,13 @@ void SettingsDialog::OtherConnections() {
                 [this](const QString& filter) { ui->logFilterLineEdit->setText(filter); });
         dlg->exec();
     });
+
+    connect(ui->logClassesButton, &QPushButton::clicked, this, [this]() {
+        auto dlg = new LogClassesDialog(ui->logFilterLineEdit->text(), this);
+        connect(dlg, &LogClassesDialog::FilterChosen, this,
+                [this](const QString& filter) { ui->logFilterLineEdit->setText(filter); });
+        dlg->exec();
+    });
 }
 
 // ---------------------------- Load from backend to UI ----------------------------
@@ -508,6 +519,12 @@ void SettingsDialog::LoadValuesFromConfig() {
     ui->logAppendCheckBox->setChecked(EmulatorSettings.IsLogAppend());
     ui->enableLoggingCheckBox->setChecked(m_emu_settings->IsLogEnable());
     ui->logFilterLineEdit->setText(QString::fromStdString(m_emu_settings->GetLogFilter()));
+    {
+        // Index 0 is "(default)" and stands for the empty string.
+        const int idx =
+            ui->logFlushLevelComboBox->findText(QString::fromStdString(m_emu_settings->GetLogFlushLevel()));
+        ui->logFlushLevelComboBox->setCurrentIndex(idx > 0 ? idx : 0);
+    }
     ui->separateLogFilesCheckbox->setChecked(m_emu_settings->IsLogSeparate());
     ui->logSizeLimitLineEdit->setValue(m_emu_settings->GetLogSizeLimit());
     ui->logSyncCheckBox->setChecked(m_emu_settings->IsLogSync());
@@ -633,6 +650,10 @@ void SettingsDialog::ApplyValuesToBackend() {
     m_emu_settings->SetLogAppend(ui->logAppendCheckBox->isChecked(), is_specific);
     m_emu_settings->SetLogEnable(ui->enableLoggingCheckBox->isChecked(), is_specific);
     m_emu_settings->SetLogFilter(ui->logFilterLineEdit->text().toStdString(), is_specific);
+    m_emu_settings->SetLogFlushLevel(ui->logFlushLevelComboBox->currentIndex() > 0
+                                         ? ui->logFlushLevelComboBox->currentText().toStdString()
+                                         : std::string{},
+                                     is_specific);
     m_emu_settings->SetLogMaxSkipDuration(ui->logMaxSkipDurationLineEdit->value(), is_specific);
     m_emu_settings->SetLogSeparate(ui->separateLogFilesCheckbox->isChecked(), is_specific);
     m_emu_settings->SetLogSizeLimit(ui->logSizeLimitLineEdit->value(), is_specific);
@@ -838,6 +859,7 @@ void SettingsDialog::MapUIControls() {
     m_uiSettingMap[ui->logAppendCheckBox] = {"append", "Log"};
     m_uiSettingMap[ui->enableLoggingCheckBox] = {"enable", "Log"};
     m_uiSettingMap[ui->logFilterLineEdit] = {"filter", "Log"};
+    m_uiSettingMap[ui->logFlushLevelComboBox] = {"flush_level", "Log"};
     m_uiSettingMap[ui->logMaxSkipDurationLineEdit] = {"max_skip_duration", "Log"};
     m_uiSettingMap[ui->separateLogFilesCheckbox] = {"separate", "Log"};
     m_uiSettingMap[ui->logSizeLimitLineEdit] = {"size_limit", "Log"};
