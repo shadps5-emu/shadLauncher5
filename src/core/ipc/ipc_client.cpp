@@ -20,6 +20,7 @@ void IpcClient::startEmulator(const QFileInfo& exe, const QStringList& args, con
         process = nullptr;
     }
     process = new QProcess(this);
+    stdoutBuffer.clear();
 
     connect(process, &QProcess::readyReadStandardError, this, [this] { onStderr(); });
     connect(process, &QProcess::readyReadStandardOutput, this, [this] { onStdout(); });
@@ -146,10 +147,32 @@ void IpcClient::onStderr() {
 }
 
 void IpcClient::onStdout() {
+    stdoutBuffer.append(process->readAllStandardOutput());
+    emitStdoutLines(false);
+}
+
+void IpcClient::emitStdoutLines(bool final) {
+    // A read can end in the middle of a line, so only complete lines are emitted. Decoding per
+    // line also keeps a multi-byte character from being split across two reads.
+    QByteArray complete;
+    const int last_newline = stdoutBuffer.lastIndexOf('\n');
+    if (last_newline != -1) {
+        complete = stdoutBuffer.left(last_newline);
+        stdoutBuffer.remove(0, last_newline + 1);
+    }
+    if (final) {
+        if (!complete.isEmpty()) {
+            complete.append('\n');
+        }
+        complete.append(stdoutBuffer);
+        stdoutBuffer.clear();
+    }
+    if (complete.isEmpty()) {
+        return;
+    }
+
     QColor color;
-    QByteArray data = process->readAllStandardOutput();
-    QString dataString = QString::fromUtf8(data);
-    QStringList entries = dataString.split('\n');
+    QStringList entries = QString::fromUtf8(complete).split('\n');
 
     for (QString& entry : entries) {
         if (entry.contains("<Warning>")) {
@@ -176,6 +199,10 @@ void IpcClient::onStdout() {
 }
 
 void IpcClient::onProcessClosed() {
+    if (process) {
+        stdoutBuffer.append(process->readAllStandardOutput());
+    }
+    emitStdoutLines(true);
     gameClosedFunc();
     if (process) {
         process->disconnect();

@@ -22,6 +22,15 @@ namespace {
 constexpr const char* kPresetsGroup = "logger_presets";
 constexpr const char* kPresetsKey = "entries";
 
+// Shown until the user saves their own list. Class names must match shadPS5's exactly.
+const QList<QString> kDefaultPresets = {
+    QStringLiteral("Loader and linker debug\t*:info Loader:debug Core.Linker:debug"),
+    QStringLiteral("Kernel debug\t*:info Kernel:debug Kernel.Fs:debug Kernel.Vmm:debug "
+                   "Lib.Kernel:debug"),
+    QStringLiteral("Game output only\t*:error Tty:info"),
+    QStringLiteral("Everything (trace)\t*:trace"),
+};
+
 inline QString MakeEntry(const QString& comment, const QString& filter) {
     return comment + "\t" + filter;
 }
@@ -197,7 +206,8 @@ void LogPresetsDialog::LoadFromSettings() {
     if (!m_gui_settings)
         return;
     const auto var = m_gui_settings->GetValue(kPresetsGroup, kPresetsKey, QVariant());
-    QList<QString> list;
+    // Never saved: offer the defaults. A saved empty list stays empty.
+    QList<QString> list = kDefaultPresets;
     if (var.isValid()) {
         list = m_gui_settings->Var2StringList(var);
     }

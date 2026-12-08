@@ -24,6 +24,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QVBoxLayout>
 #include <QtConcurrent>
@@ -149,17 +150,23 @@ GameListFrame::GameListFrame(std::shared_ptr<GUISettings> gui_settings,
     RebuildCategoryTabs();
 
     splitter = new QSplitter(Qt::Vertical);
-    logDisplay = new QTextEdit(splitter);
+    logTabs = new QTabWidget(splitter);
+    logDisplay = new QTextEdit(logTabs);
+    ttyDisplay = new QTextEdit(logTabs);
 
     QPalette logPalette = logDisplay->palette();
     logPalette.setColor(QPalette::Base, Qt::black);
     logPalette.setColor(QPalette::Text, Qt::white);
-    logDisplay->setPalette(logPalette);
+    for (QTextEdit* edit : {logDisplay, ttyDisplay}) {
+        edit->setPalette(logPalette);
+        edit->setReadOnly(true);
+    }
     logDisplay->setText(tr("Game Log"));
-    logDisplay->setReadOnly(true);
+    logTabs->addTab(logDisplay, tr("Log"));
+    logTabs->addTab(ttyDisplay, tr("TTY"));
 
     splitter->addWidget(game_area);
-    splitter->addWidget(logDisplay);
+    splitter->addWidget(logTabs);
 
     QList<int> sizes =
         m_gui_settings->Var2IntList(m_gui_settings->GetValue(GUI::main_window_dockWidgetSizes));
@@ -169,7 +176,7 @@ GameListFrame::GameListFrame(std::shared_ptr<GUISettings> gui_settings,
     m_game_dock->setCentralWidget(splitter);
 
     bool showLog = m_gui_settings->GetValue(GUI::main_window_showLog).toBool();
-    showLog ? logDisplay->show() : logDisplay->hide();
+    showLog ? logTabs->show() : logTabs->hide();
 
     // Actions regarding showing/hiding columns
     auto add_column = [this](GUI::GameListColumns col, const QString& header_text,
@@ -1827,17 +1834,29 @@ void GameListFrame::PrintLog(QString entry, QColor textColor) {
     logDisplay->append(entry);
     QScrollBar* sb = logDisplay->verticalScrollBar();
     sb->setValue(sb->maximum());
+
+    // The emulator prefixes every line with its log class: "[Tty] <Info> (thread) file:line fn:
+    // msg". The TTY tab gets those lines on their own, reduced to the game's message.
+    if (entry.startsWith(QStringLiteral("[Tty]"))) {
+        static const QRegularExpression tty_message(
+            QStringLiteral(R"(^\[Tty\]\s+<\w+>\s+\(.*?\)\s+\S+:\d+\s+\S+?:\s(.*)$)"));
+        const auto match = tty_message.match(entry);
+        ttyDisplay->setTextColor(textColor);
+        ttyDisplay->append(match.hasMatch() ? match.captured(1) : entry);
+        QScrollBar* tty_sb = ttyDisplay->verticalScrollBar();
+        tty_sb->setValue(tty_sb->maximum());
+    }
 }
 
 void GameListFrame::ShowLog(bool show) {
     if (show) {
-        if (logDisplay->isHidden()) {
-            logDisplay->show();
+        if (logTabs->isHidden()) {
+            logTabs->show();
             splitter->setSizes({800, 200});
         }
     } else {
-        if (!logDisplay->isHidden()) {
-            logDisplay->hide();
+        if (!logTabs->isHidden()) {
+            logTabs->hide();
         }
     }
 }

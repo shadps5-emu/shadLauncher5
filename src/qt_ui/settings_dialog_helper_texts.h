@@ -42,6 +42,8 @@ public:
         const QString log_append = tr("Log Append:\\nAppend to existing logs.");
         const QString log_type = tr("Log Type:\\nChoose between wincolor or msvc log types.\\nwincolor: Default logging for Windows\\nmsvc: Logging for debugging");
         const QString log_section = tr("Log:\\nSettings that control what gets logged and how log files are written.");
+        const QString log_flush_level = tr("Log Flush Level:\\nMessages at or above this level are written to the log file immediately instead of being buffered.\\n(default) leaves the emulator's own behavior unchanged.");
+        const QString log_classes = tr("Recommended Classes...:\\nSet a level per log class from a list, with the classes most useful for troubleshooting marked. Builds the Log Filter for you.");
         const QString log_presets = tr("Load Presets...:\\nChoose from a list of common log filter presets instead of typing one by hand.");
         //gui
         const QString general_scan_depth_combo = tr("Directory Scan Depth:\\nSet the maximum depth when scanning for games in the specified game folders.\\n1 means one level of subfolders is scanned, and so on.");
