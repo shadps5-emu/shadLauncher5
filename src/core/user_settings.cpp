@@ -20,9 +20,7 @@ std::mutex UserSettingsImpl::s_mutex;
 // Singleton
 UserSettingsImpl::UserSettingsImpl() = default;
 
-UserSettingsImpl::~UserSettingsImpl() {
-    Save();
-}
+UserSettingsImpl::~UserSettingsImpl() = default;
 
 std::shared_ptr<UserSettingsImpl> UserSettingsImpl::GetInstance() {
     std::lock_guard lock(s_mutex);
@@ -78,23 +76,11 @@ bool UserSettingsImpl::Load() {
         json j;
         in >> j;
 
-        // Create a default Users object
-        auto default_users = m_userManager.CreateDefaultUsers();
+        // Missing fields get their defaults
+        m_userManager.GetUsers() = j.value("Users", json::object()).get<Users>();
 
-        // Convert default_users to json for merging
-        json default_json;
-        default_json["Users"] = default_users;
-
-        // Merge the loaded json with defaults (preserves existing data, adds missing fields)
-        if (j.contains("Users")) {
-            json current = default_json["Users"];
-            current.update(j["Users"]);
-            m_userManager.GetUsers() = current.get<Users>();
-        } else {
-            m_userManager.GetUsers() = default_users;
-        }
-
-        if (m_userManager.GetUsers().commit_hash != Common::g_scm_rev) {
+        const bool fixed = m_userManager.FixUserIds();
+        if (fixed || m_userManager.GetUsers().commit_hash != Common::g_scm_rev) {
             Save();
         }
 

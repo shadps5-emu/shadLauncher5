@@ -88,7 +88,7 @@ struct OverrideItem {
 };
 
 template <typename Struct, typename T>
-inline OverrideItem make_override(const char* key, Setting<T> Struct::* member) {
+inline OverrideItem make_override(const char* key, Setting<T> Struct::*member) {
     return OverrideItem{
         key,
         [member, key](void* base, const nlohmann::json& entry, std::vector<std::string>& changed) {
@@ -141,7 +141,6 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GameInstallDir, path, enabled)
 struct GeneralSettings {
     Setting<std::vector<GameInstallDir>> install_dirs;
     Setting<std::filesystem::path> addon_install_dir;
-    Setting<std::filesystem::path> home_dir;
     Setting<std::filesystem::path> sys_modules_dir;
 
     Setting<int> console_language{1};
@@ -152,7 +151,7 @@ struct GeneralSettings {
     }
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeneralSettings, install_dirs, addon_install_dir, home_dir,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeneralSettings, install_dirs, addon_install_dir,
                                    sys_modules_dir, console_language)
 
 // -------------------------------
@@ -255,8 +254,6 @@ public:
     const std::vector<bool> GetGameInstallDirsEnabled();
     const std::vector<GameInstallDir>& GetAllGameInstallDirs() const;
 
-    std::filesystem::path GetHomeDir();
-    void SetHomeDir(const std::filesystem::path& dir);
     std::filesystem::path GetSysModulesDir();
     void SetSysModulesDir(const std::filesystem::path& dir);
     std::filesystem::path GetAddonInstallDir();

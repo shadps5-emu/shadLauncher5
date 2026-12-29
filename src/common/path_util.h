@@ -17,7 +17,8 @@ enum class PathType {
     UserDir,            // Where shadPS4 stores its data.
     VersionDir,         // Where emulator versions are stored.
     AddonDir,           // Where DLCs are installed.
-    HomeDir,            // PS4 home directory
+    HomeDir,            // PS5 /user/home
+    Ps5Dir,             // PS5 root, "/"
     SysModuleDir,       // Where system modules are stored.
     LogDir,             // Where log files are stored.
     CustomConfigs,      // Where custom files for different games are stored.
@@ -33,7 +34,8 @@ enum class PathType {
 // Sub-directories contained within a user data directory
 constexpr auto VERSION_DIR = "versions";
 constexpr auto ADDON_DIR = "addcont";
-constexpr auto HOME_DIR = "home";
+constexpr auto PS5_DIR = "ps5";
+constexpr auto HOME_DIR = "ps5/user/home";
 constexpr auto SYSMODULES_DIR = "sys_modules";
 constexpr auto LOG_DIR = "log";
 constexpr auto CUSTOM_CONFIGS = "custom_configs";

@@ -108,11 +108,11 @@ QString ComparatorText(std::string_view comparator) {
     return UdsTree::Str(comparator);
 }
 
-std::string CurrentUserId(const QComboBox* combo) {
+s32 CurrentUserId(const QComboBox* combo) {
     if (combo != nullptr && combo->currentIndex() >= 0) {
-        return std::to_string(combo->currentData().toInt());
+        return combo->currentData().toInt();
     }
-    return std::to_string(UserSettings.GetUserManager().GetDefaultUser().user_id);
+    return UserSettings.GetUserManager().GetDefaultUser().user_id;
 }
 
 } // namespace
@@ -218,8 +218,8 @@ UdsViewer::SavedState UdsViewer::ReadState(const std::string& np_comm_id) const 
     if (np_comm_id.empty()) {
         return state;
     }
-    state.path = EmulatorSettings.GetHomeDir() / CurrentUserId(m_user_combo) / "trophy" /
-                 (np_comm_id + ".json");
+    state.path =
+        UserManager::GetHomeDir(CurrentUserId(m_user_combo)) / "trophy" / (np_comm_id + ".json");
     std::ifstream file(state.path);
     if (!file) {
         return state;

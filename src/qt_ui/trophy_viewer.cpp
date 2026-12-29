@@ -390,17 +390,17 @@ void TrophyViewer::PopulateTrophyWidget(QString title, QString user) {
             continue;
         }
 
-        std::string userId = "1000";
+        s32 userId = UserSettings.GetUserManager().GetDefaultUser().user_id;
         for (const auto& User : UserSettings.GetUserManager().GetAllUsers()) {
             if (User.user_name == user) {
-                userId = std::to_string(User.user_id);
+                userId = User.user_id;
             }
         }
 
         // Per-user unlock state. A missing file just means nothing is earned
         // yet, so seed one rather than leaving the set unreadable.
         const auto user_trophy_file =
-            EmulatorSettings.GetHomeDir() / userId / "trophy" / (npCommId + ".json");
+            UserManager::GetHomeDir(userId) / "trophy" / (npCommId + ".json");
         TrophyProgress progress;
         if (!progress.Load(user_trophy_file)) {
             LOG_WARNING(Loader, "Couldn't read trophy progress: {}", user_trophy_file.string());

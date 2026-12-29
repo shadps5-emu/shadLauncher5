@@ -25,6 +25,8 @@ static auto UserPaths = [] {
     create_path(PathType::UserDir, user_dir);
     create_path(PathType::VersionDir, user_dir / VERSION_DIR);
     create_path(PathType::AddonDir, user_dir / ADDON_DIR);
+    std::filesystem::create_directories(user_dir / HOME_DIR);
+    create_path(PathType::Ps5Dir, user_dir / PS5_DIR);
     create_path(PathType::HomeDir, user_dir / HOME_DIR);
     create_path(PathType::SysModuleDir, user_dir / SYSMODULES_DIR);
     create_path(PathType::LogDir, user_dir / LOG_DIR);

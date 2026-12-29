@@ -375,7 +375,7 @@ void MainWindow::createConnects() {
             [this]() { ui->mw_searchbar->setFocus(); });
 
     connect(ui->actionManage_Users, &QAction::triggered, this, [this] {
-        UserManagerDialog user_manager(m_gui_settings, m_emu_settings, m_ipc_client,
+        UserManagerDialog user_manager(m_gui_settings, m_ipc_client,
                                        EmulatorState::GetInstance()->IsGameRunning(),
                                        RunningGameSerial(), this);
         user_manager.exec();

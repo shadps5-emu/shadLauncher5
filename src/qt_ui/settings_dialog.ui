@@ -722,33 +722,6 @@
          </widget>
         </item>
         <item>
-         <widget class="QGroupBox" name="homeGroupBox">
-          <property name="title">
-           <string>Home Path</string>
-          </property>
-          <layout class="QVBoxLayout" name="saveDataLayout">
-           <item>
-            <layout class="QHBoxLayout" name="horizontalLayout_4">
-             <item>
-              <widget class="QLineEdit" name="currentHomePath">
-               <property name="readOnly">
-                <bool>true</bool>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="browseHomeButton">
-               <property name="text">
-                <string>Browse</string>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </item>
-          </layout>
-         </widget>
-        </item>
-        <item>
          <widget class="QGroupBox" name="sysmodulesGroupBox">
           <property name="title">
            <string>PS5 Sysmodules Path</string>

@@ -120,10 +120,9 @@ static DeletePaths ResolveDeletePaths(const std::filesystem::path& addon_install
             addon_install_dir / Common::FS::PathFromQString(paths.game).parent_path().filename());
     }
 
-    const std::string default_user_id =
-        std::to_string(UserSettings.GetUserManager().GetDefaultUser().user_id);
-    Common::FS::PathToQString(paths.save_data, EmulatorSettings.GetHomeDir() / default_user_id /
-                                                   "savedata" / gameinfo->info.serial);
+    const s32 default_user_id = UserSettings.GetUserManager().GetDefaultUser().user_id;
+    Common::FS::PathToQString(paths.save_data, UserManager::GetHomeDir(default_user_id) /
+                                                   "savedata_prospero" / gameinfo->info.serial);
 
     Common::FS::PathToQString(paths.shader_cache_dir,
                               Common::FS::GetUserPath(Common::FS::PathType::CacheDir) /
@@ -155,9 +154,8 @@ static DeletePaths ResolveDeletePaths(const std::filesystem::path& addon_install
 
             for (const auto& user : users) {
                 QString user_file;
-                Common::FS::PathToQString(user_file, EmulatorSettings.GetHomeDir() /
-                                                         std::to_string(user.user_id) / "trophy" /
-                                                         (np_comm_id + ".json"));
+                Common::FS::PathToQString(user_file, UserManager::GetHomeDir(user.user_id) /
+                                                         "trophy" / (np_comm_id + ".json"));
                 paths.trophy_user_files.append(user_file);
             }
         }

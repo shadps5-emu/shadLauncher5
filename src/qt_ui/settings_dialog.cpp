@@ -136,9 +136,6 @@ SettingsDialog::SettingsDialog(std::shared_ptr<GUISettings> gui_settings,
     SubscribeHelpText(ui->dlcFolderGroupBox_2, helptexts.settings.paths_dlcDir);
     SubscribeHelpText(ui->currentDLCFolder, helptexts.settings.paths_dlcDir);
     SubscribeHelpText(ui->browseDLCButton, helptexts.settings.paths_dlcDir_browse);
-    SubscribeHelpText(ui->homeGroupBox, helptexts.settings.paths_homeDir);
-    SubscribeHelpText(ui->currentHomePath, helptexts.settings.paths_homeDir);
-    SubscribeHelpText(ui->browseHomeButton, helptexts.settings.paths_homeDir_browse);
     SubscribeHelpText(ui->sysmodulesGroupBox, helptexts.settings.paths_sysmodulesDir);
     SubscribeHelpText(ui->currentSysmodulesPath, helptexts.settings.paths_sysmodulesDir);
     SubscribeHelpText(ui->browseSysmodulesButton, helptexts.settings.paths_sysmodulesDir_browse);
@@ -408,20 +405,6 @@ void SettingsDialog::PathTabConnections() {
             ui->currentDLCFolder->setText(dlc_folder_path_string);
         }
     });
-    // --------------Home Folder --------------------------------------------------------
-    connect(ui->browseHomeButton, &QPushButton::clicked, this, [this]() {
-        const auto home_path = m_emu_settings->GetHomeDir();
-        QString initial_path;
-        Common::FS::PathToQString(initial_path, home_path);
-
-        QString home_path_string =
-            QFileDialog::getExistingDirectory(this, tr("Select directory for home"), initial_path);
-
-        auto file_path = Common::FS::PathFromQString(home_path_string);
-        if (!file_path.empty()) {
-            ui->currentHomePath->setText(home_path_string);
-        }
-    });
     // -----------Sys Modules Folder --------------------------------------------------------------
     connect(ui->browseSysmodulesButton, &QPushButton::clicked, this, [this]() {
         const auto sysmodules_path = m_emu_settings->GetSysModulesDir();
@@ -569,11 +552,6 @@ void SettingsDialog::LoadValuesFromConfig() {
     QString dlc_folder_path_string;
     Common::FS::PathToQString(dlc_folder_path_string, dlc_folder_path);
     ui->currentDLCFolder->setText(dlc_folder_path_string);
-    // ------------------ Home Folder --------------------------------------------------------
-    const auto home_path = m_emu_settings->GetHomeDir();
-    QString home_path_string;
-    Common::FS::PathToQString(home_path_string, home_path);
-    ui->currentHomePath->setText(home_path_string);
     // ------------------ Sys Modules Folder--------------------------------------------------
     const auto sysmodules_path = m_emu_settings->GetSysModulesDir();
     QString sysmodules_path_string;
@@ -675,7 +653,6 @@ void SettingsDialog::ApplyValuesToBackend() {
     }
     m_emu_settings->SetAllGameInstallDirs(dirs);
     m_emu_settings->SetAddonInstallDir(Common::FS::PathFromQString(ui->currentDLCFolder->text()));
-    m_emu_settings->SetHomeDir(Common::FS::PathFromQString(ui->currentHomePath->text()));
     m_emu_settings->SetSysModulesDir(
         Common::FS::PathFromQString(ui->currentSysmodulesPath->text()));
 }
@@ -934,12 +911,11 @@ void SettingsDialog::DisableNonOverrideableSettings() {
     }
 
     // Path controls (always global)
-    QList<QObject*> pathControls = {
-        ui->gameFoldersListWidget, ui->addFolderButton,       ui->removeFolderButton,
-        ui->currentDLCFolder,      ui->browseDLCButton,       ui->currentHomePath,
-        ui->browseHomeButton,      ui->currentSysmodulesPath, ui->browseSysmodulesButton,
-        ui->gameFoldersGroupBox,   ui->dlcFolderGroupBox,     ui->homeGroupBox,
-        ui->sysmodulesGroupBox};
+    QList<QObject*> pathControls = {ui->gameFoldersListWidget,  ui->addFolderButton,
+                                    ui->removeFolderButton,     ui->currentDLCFolder,
+                                    ui->browseDLCButton,        ui->currentSysmodulesPath,
+                                    ui->browseSysmodulesButton, ui->gameFoldersGroupBox,
+                                    ui->dlcFolderGroupBox,      ui->sysmodulesGroupBox};
 
     for (QObject* control : pathControls) {
         QWidget* widget = qobject_cast<QWidget*>(control);

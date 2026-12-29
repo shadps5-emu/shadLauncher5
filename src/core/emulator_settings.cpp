@@ -127,17 +127,6 @@ const std::vector<bool> EmulatorSettingsImpl::GetGameInstallDirsEnabled() {
     return enabled_dirs;
 }
 
-std::filesystem::path EmulatorSettingsImpl::GetHomeDir() {
-    if (m_general.home_dir.value.empty()) {
-        return Common::FS::GetUserPath(Common::FS::PathType::HomeDir);
-    }
-    return m_general.home_dir.value;
-}
-
-void EmulatorSettingsImpl::SetHomeDir(const std::filesystem::path& dir) {
-    m_general.home_dir.value = dir;
-}
-
 std::filesystem::path EmulatorSettingsImpl::GetSysModulesDir() {
     if (m_general.sys_modules_dir.value.empty()) {
         return Common::FS::GetUserPath(Common::FS::PathType::SysModuleDir);

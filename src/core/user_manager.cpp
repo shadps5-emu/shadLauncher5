@@ -6,30 +6,53 @@
 #include <iostream>
 #include <common/assert.h>
 #include <common/path_util.h>
-#include "emulator_settings.h"
+#include <fmt/format.h>
 #include "user_manager.h"
 #include "user_settings.h"
 
 namespace fs = std::filesystem;
 
-bool UserManager::AddUser(const User& user) {
-    for (const auto& u : m_users.user) {
-        if (u.user_id == user.user_id)
-            return false; // already exists
-    }
+namespace {
 
-    m_users.user.push_back(user);
+// The user's directory name, as shadPS5 makes it.
+std::string UserDirName(s32 user_id) {
+    return fmt::format("{:08x}", static_cast<u32>(user_id));
+}
 
-    // Create user home directory and subfolders
-    const auto user_dir = EmulatorSettings.GetHomeDir() / std::to_string(user.user_id);
+std::array<fs::path, 2> SystemDataDirs(s32 user_id) {
+    const auto system_data = Common::FS::GetUserPath(Common::FS::PathType::Ps5Dir) / "system_data";
+    const auto name = UserDirName(user_id);
+    return {system_data / "priv" / "home" / name, system_data / "savedata_prospero" / name};
+}
 
+} // namespace
+
+fs::path UserManager::GetHomeDir(s32 user_id) {
+    return Common::FS::GetUserPath(Common::FS::PathType::HomeDir) / UserDirName(user_id);
+}
+
+fs::path UserManager::GetInputsDir(s32 user_id) {
+    return Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "inputs" / UserDirName(user_id);
+}
+
+void UserManager::CreateUserDirs(s32 user_id) {
+    const auto home = GetHomeDir(user_id);
+    const auto system_data = SystemDataDirs(user_id);
     std::error_code ec;
-    if (!std::filesystem::exists(user_dir)) {
-        std::filesystem::create_directories(user_dir, ec);
-        std::filesystem::create_directories(user_dir / "savedata", ec);
-        std::filesystem::create_directories(user_dir / "trophy", ec);
+    for (const auto& dir : {home / "savedata_prospero", home / "savedata_prospero_meta" / "user",
+                            home / "trophy2" / "nobackup" / "data", home / "trophy", system_data[0],
+                            system_data[1] / "db" / "user", GetInputsDir(user_id)}) {
+        fs::create_directories(dir, ec);
     }
+}
 
+bool UserManager::AddUser(const User& user) {
+    if (user.user_id < USER_ID_FIRST || user.user_id > USER_ID_LAST ||
+        GetUserByID(user.user_id) != nullptr) {
+        return false;
+    }
+    m_users.user.push_back(user);
+    CreateUserDirs(user.user_id);
     Save();
     return true;
 }
@@ -40,11 +63,11 @@ bool UserManager::RemoveUser(s32 user_id) {
     if (it == m_users.user.end())
         return false; // not found
 
-    const auto user_dir = EmulatorSettings.GetHomeDir() / std::to_string(user_id);
-
-    if (std::filesystem::exists(user_dir)) {
-        std::error_code ec;
-        std::filesystem::remove_all(user_dir, ec);
+    std::error_code ec;
+    fs::remove_all(GetHomeDir(user_id), ec);
+    fs::remove_all(GetInputsDir(user_id), ec);
+    for (const auto& dir : SystemDataDirs(user_id)) {
+        fs::remove_all(dir, ec);
     }
 
     m_users.user.erase(it, m_users.user.end());
@@ -90,43 +113,48 @@ const std::vector<User>& UserManager::GetAllUsers() const {
 Users UserManager::CreateDefaultUsers() {
     Users default_users;
     default_users.user = {
-        {
-            .user_id = 1000,
-            .user_name = "shadPS5",
-            .user_color = 1,
-            .player_index = 1,
-        },
-        {
-            .user_id = 1001,
-            .user_name = "shadPS5-2",
-            .user_color = 2,
-            .player_index = 2,
-        },
-        {
-            .user_id = 1002,
-            .user_name = "shadPS5-3",
-            .user_color = 3,
-            .player_index = 3,
-        },
-        {
-            .user_id = 1003,
-            .user_name = "shadPS5-4",
-            .user_color = 4,
-            .player_index = 4,
-        },
+        {.user_id = USER_ID_FIRST, .user_name = "shadPS5", .user_color = 1, .player_index = 1},
+        {.user_id = USER_ID_FIRST + 1,
+         .user_name = "shadPS5-2",
+         .user_color = 2,
+         .player_index = 2},
+        {.user_id = USER_ID_FIRST + 2,
+         .user_name = "shadPS5-3",
+         .user_color = 3,
+         .player_index = 3},
+        {.user_id = USER_ID_FIRST + 3,
+         .user_name = "shadPS5-4",
+         .user_color = 4,
+         .player_index = 4},
     };
 
-    for (auto& u : default_users.user) {
-        const auto user_dir = EmulatorSettings.GetHomeDir() / std::to_string(u.user_id);
-
-        if (!std::filesystem::exists(user_dir)) {
-            std::filesystem::create_directory(user_dir);
-            std::filesystem::create_directory(user_dir / "savedata");
-            std::filesystem::create_directory(user_dir / "trophy");
-        }
+    for (const auto& u : default_users.user) {
+        CreateUserDirs(u.user_id);
     }
 
     return default_users;
+}
+
+bool UserManager::FixUserIds() {
+    bool changed = false;
+    for (auto& u : m_users.user) {
+        if (u.user_id >= 1000 && u.user_id < USER_ID_FIRST) {
+            u.user_id = USER_ID_FIRST + (u.user_id - 1000);
+            CreateUserDirs(u.user_id);
+            changed = true;
+        }
+    }
+    changed |= std::erase_if(m_users.user, [](const User& u) {
+                   return u.user_id < USER_ID_FIRST || u.user_id > USER_ID_LAST;
+               }) > 0;
+    if (m_users.user.empty()) {
+        m_users = CreateDefaultUsers();
+        changed = true;
+    } else if (GetUserByPlayerIndex(1) == nullptr) {
+        m_users.user.front().player_index = 1;
+        changed = true;
+    }
+    return changed;
 }
 
 bool UserManager::SetDefaultUser(u32 user_id) {
@@ -140,7 +168,8 @@ bool UserManager::SetDefaultUser(u32 user_id) {
 }
 
 User UserManager::GetDefaultUser() {
-    return *GetUserByPlayerIndex(1);
+    const auto* user = GetUserByPlayerIndex(1);
+    return user != nullptr ? *user : User{};
 }
 
 void UserManager::ClearPinnedDevice(u32 user_id) {
@@ -201,11 +230,8 @@ std::vector<User> UserManager::GetValidUsers() const {
     std::vector<User> result;
     result.reserve(m_users.user.size());
 
-    const auto home_dir = EmulatorSettings.GetHomeDir();
-
     for (const auto& user : m_users.user) {
-        const auto user_dir = home_dir / std::to_string(user.user_id);
-        if (std::filesystem::exists(user_dir)) {
+        if (fs::exists(GetHomeDir(user.user_id))) {
             result.push_back(user);
         }
     }
