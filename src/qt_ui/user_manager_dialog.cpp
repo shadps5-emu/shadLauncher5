@@ -84,6 +84,17 @@ UserManagerDialog::UserManagerDialog(std::shared_ptr<GUISettings> gui_settings,
 
     UserSettings.Load();
     ReloadList(UserManagement.GetDefaultUser().user_id);
+    if (!UserSettings.IsReadable()) {
+        auto* warning = new QLabel(tr("users.json can't be read, so users can't be changed. "
+                                      "Fix or remove the file."),
+                                   this);
+        warning->setWordWrap(true);
+        main->insertWidget(0, warning);
+        m_list->setEnabled(false);
+        m_tabs->setEnabled(false);
+        add->setEnabled(false);
+        m_remove->setEnabled(false);
+    }
     restoreGeometry(m_gui_settings->GetValue(GUI::user_manager_geometry).toByteArray());
 }
 
@@ -222,7 +233,8 @@ void UserManagerDialog::ShowUser() {
         return;
     }
     const bool is_default = user->user_id == UserManagement.GetDefaultUser().user_id;
-    m_remove->setEnabled(!is_default);
+    // A running game has its users' folders open
+    m_remove->setEnabled(!is_default && !m_game_running);
 
     m_name->setText(QString::fromStdString(user->user_name));
     m_id->setText(QStringLiteral("%1").arg(user->user_id, 8, 16, QLatin1Char('0')));
@@ -299,7 +311,7 @@ void UserManagerDialog::OnUserRemove() {
     const s32 id = SelectedUserId();
     UserSettings.Load();
     const User* user = UserManagement.GetUserByID(id);
-    if (user == nullptr) {
+    if (user == nullptr || !UserSettings.IsReadable()) {
         return;
     }
     if (QMessageBox::question(this, tr("Delete Confirmation"),

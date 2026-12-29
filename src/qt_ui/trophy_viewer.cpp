@@ -195,8 +195,8 @@ TrophyViewer::TrophyViewer(std::shared_ptr<GUISettings> gui_settings, QString tr
             << "Hidden"
             << "PID";
 
-    std::string defaultUsername = UserSettings.GetUserManager().GetDefaultUser().user_name;
-    PopulateTrophyWidget(trophyPath, QString::fromStdString(defaultUsername));
+    const s32 default_user_id = UserSettings.GetUserManager().GetDefaultUser().user_id;
+    PopulateTrophyWidget(trophyPath, default_user_id);
 
     trophyInfoDock = new QDockWidget("", this);
     QWidget* dockWidget = new QWidget(trophyInfoDock);
@@ -210,11 +210,11 @@ TrophyViewer::TrophyViewer(std::shared_ptr<GUISettings> gui_settings, QString tr
 
         userSelectionComboBox = new QComboBox(dockWidget);
         for (const auto& User : UserSettings.GetUserManager().GetAllUsers()) {
-            userSelectionComboBox->addItem(QString::fromStdString(User.user_name));
+            userSelectionComboBox->addItem(QString::fromStdString(User.user_name), User.user_id);
         }
 
         // Select default user in ComboBox
-        int defaultIndex = userSelectionComboBox->findText(QString::fromStdString(defaultUsername));
+        int defaultIndex = userSelectionComboBox->findData(default_user_id);
         if (defaultIndex >= 0) {
             userSelectionComboBox->setCurrentIndex(defaultIndex);
         }
@@ -240,12 +240,12 @@ TrophyViewer::TrophyViewer(std::shared_ptr<GUISettings> gui_settings, QString tr
 
         connect(gameSelectionComboBox, &QComboBox::currentIndexChanged, this, [this]() {
             SelectionChanged(gameSelectionComboBox->currentIndex(),
-                             userSelectionComboBox->currentText());
+                             userSelectionComboBox->currentData().toInt());
         });
 
         connect(userSelectionComboBox, &QComboBox::currentIndexChanged, this, [this]() {
             SelectionChanged(gameSelectionComboBox->currentIndex(),
-                             userSelectionComboBox->currentText());
+                             userSelectionComboBox->currentData().toInt());
         });
 
         QFrame* line = new QFrame(dockWidget);
@@ -315,7 +315,7 @@ TrophyViewer::TrophyViewer(std::shared_ptr<GUISettings> gui_settings, QString tr
     });
 }
 
-void TrophyViewer::SelectionChanged(int gameIndex, QString user) {
+void TrophyViewer::SelectionChanged(int gameIndex, s32 user_id) {
     if (gameIndex < 0 || gameIndex >= allTrophyGames_.size()) {
         return;
     }
@@ -345,7 +345,7 @@ void TrophyViewer::SelectionChanged(int gameIndex, QString user) {
         }
     }
 
-    PopulateTrophyWidget(selectedGame.trophyPath, user);
+    PopulateTrophyWidget(selectedGame.trophyPath, user_id);
 
     updateTrophyInfo();
     updateTableFilters();
@@ -362,7 +362,7 @@ void TrophyViewer::reopenLeftDock() {
     reopenButton->setVisible(false);
 }
 
-void TrophyViewer::PopulateTrophyWidget(QString title, QString user) {
+void TrophyViewer::PopulateTrophyWidget(QString title, s32 user_id) {
 
     // Position within npbind.dat's list. Advanced at the top of the loop so
     // that skipping a set on error can't shift every later index.
@@ -390,17 +390,10 @@ void TrophyViewer::PopulateTrophyWidget(QString title, QString user) {
             continue;
         }
 
-        s32 userId = UserSettings.GetUserManager().GetDefaultUser().user_id;
-        for (const auto& User : UserSettings.GetUserManager().GetAllUsers()) {
-            if (User.user_name == user) {
-                userId = User.user_id;
-            }
-        }
-
         // Per-user unlock state. A missing file just means nothing is earned
         // yet, so seed one rather than leaving the set unreadable.
         const auto user_trophy_file =
-            UserManager::GetHomeDir(userId) / "trophy" / (npCommId + ".json");
+            UserManager::GetHomeDir(user_id) / "trophy" / (npCommId + ".json");
         TrophyProgress progress;
         if (!progress.Load(user_trophy_file)) {
             LOG_WARNING(Loader, "Couldn't read trophy progress: {}", user_trophy_file.string());

@@ -35,6 +35,9 @@ void UserSettingsImpl::SetInstance(std::shared_ptr<UserSettingsImpl> instance) {
 }
 
 bool UserSettingsImpl::Save() const {
+    if (!m_readable) {
+        return false;
+    }
     const auto path = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "users.json";
     try {
         json j;
@@ -56,6 +59,7 @@ bool UserSettingsImpl::Save() const {
 
 bool UserSettingsImpl::Load() {
     const auto path = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "users.json";
+    m_readable = true;
     try {
         if (!std::filesystem::exists(path)) {
             LOG_DEBUG(Config, "User settings file not found: {}", path.string());
@@ -70,6 +74,10 @@ bool UserSettingsImpl::Load() {
         std::ifstream in(path);
         if (!in) {
             LOG_ERROR(Config, "Failed to open user settings: {}", path.string());
+            m_readable = false;
+            if (m_userManager.GetUsers().user.empty()) {
+                m_userManager.GetUsers() = m_userManager.CreateDefaultUsers();
+            }
             return false;
         }
 
@@ -88,6 +96,7 @@ bool UserSettingsImpl::Load() {
         return true;
     } catch (const std::exception& e) {
         LOG_ERROR(Config, "Error loading user settings: {}", e.what());
+        m_readable = false;
         // Fall back to defaults
         if (m_userManager.GetUsers().user.empty()) {
             m_userManager.GetUsers() = m_userManager.CreateDefaultUsers();
