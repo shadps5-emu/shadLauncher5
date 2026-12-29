@@ -110,6 +110,8 @@ message(STATUS "Remote URL: ${GIT_REMOTE_URL}")
 string(TOLOWER "${GIT_REMOTE_URL}" GIT_REMOTE_URL_LOWER)
 
 set(COMMON src/common/types.h
+           src/common/sha256.cpp
+           src/common/sha256.h
            src/common/fs_util.cpp
            src/common/fs_util.h
            src/common/lf_queue.h
@@ -380,7 +382,7 @@ cmrc_add_resource_library(embedded-resources
 
 target_link_libraries(shadLauncher5 PRIVATE res::embedded)
 target_link_libraries(shadLauncher5 PRIVATE fmt::fmt spdlog::spdlog SDL3::SDL3 elfio::elfio)
-target_link_libraries(shadLauncher5 PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::Svg Qt6::Multimedia Qt6::Sql nlohmann_json::nlohmann_json libdeflate_static ZArchive::zarchive SDL3::SDL3)
+target_link_libraries(shadLauncher5 PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::Svg Qt6::Multimedia Qt6::Sql nlohmann_json::nlohmann_json libdeflate_static ZArchive::zarchive libzstd_static SDL3::SDL3)
 
 if (ENABLE_UPDATER)
     add_definitions(-DENABLE_UPDATER)
