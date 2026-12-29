@@ -76,6 +76,7 @@ private:
     void RunGame();
     [[nodiscard]] std::string RunningGameSerial() const;
     void onGameClosed();
+    void onEmulatorFailed(const QString& reason);
     void RestartEmulator();
 
     void CacheOriginalToolbarIcons();

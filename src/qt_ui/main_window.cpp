@@ -5,6 +5,7 @@
 // Note: there are a few TODO here to take care
 #include <algorithm>
 #include <functional>
+#include <QDesktopServices>
 #include <QFutureWatcher>
 #include <QMenu>
 #include <QMenuBar>
@@ -12,7 +13,9 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPointer>
+#include <QPushButton>
 #include <QStatusBar>
+#include <QTimer>
 #include <QtConcurrent>
 #include <common/scm_rev.h>
 #include <common/versions.h>
@@ -59,6 +62,7 @@ MainWindow::MainWindow(std::shared_ptr<GUISettings> gui_settings,
     m_ipc_client->gameClosedFunc = [this]() { onGameClosed(); };
     m_ipc_client->restartEmulatorFunc = [this]() { RestartEmulator(); };
     m_ipc_client->startGameFunc = [this]() { RunGame(); };
+    connect(m_ipc_client.get(), &IpcClient::EmulatorFailed, this, &MainWindow::onEmulatorFailed);
 }
 
 MainWindow::~MainWindow() {}
@@ -955,6 +959,10 @@ std::string MainWindow::RunningGameSerial() const {
 
 void MainWindow::RunGame() {
     auto info = last_game_info;
+    if (!info) {
+        // StartEmulatorExecutable has sent the patches and the start itself.
+        return;
+    }
     auto appVersion = info->info.app_ver;
     auto gameSerial = info->info.serial;
     EmulatorState::GetInstance()->SetRunningGameSerial(gameSerial);
@@ -981,7 +989,38 @@ void MainWindow::onGameClosed() {
     // next manual refresh.
     if (m_game_list_frame) {
         m_game_list_frame->Refresh(false);
+    } else {
+        // Started for this game from the command line, so there's no window to go back to. An
+        // error's window ends the launcher when it's closed.
+        QTimer::singleShot(0, this, [] {
+            if (!EmulatorState::GetInstance()->IsGameRunning() &&
+                QApplication::activeModalWidget() == nullptr) {
+                QApplication::quit();
+            }
+        });
     }
+}
+
+void MainWindow::onEmulatorFailed(const QString& reason) {
+    auto* message =
+        new QMessageBox(QMessageBox::Critical, tr("Emulator Error"),
+                        tr("The game ended because of an error."), QMessageBox::Close, this);
+    // The reason can have a file's name in it.
+    message->setTextFormat(Qt::PlainText);
+    if (last_game_info) {
+        message->setText(tr("%1 ended because of an error.")
+                             .arg(QString::fromStdString(last_game_info->info.name)));
+    }
+    message->setInformativeText(reason);
+    auto* open_logs = message->addButton(tr("Open Log Folder"), QMessageBox::ActionRole);
+    connect(open_logs, &QPushButton::clicked, this, [] {
+        QString path;
+        Common::FS::PathToQString(path, Common::FS::GetUserPath(Common::FS::PathType::LogDir));
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    });
+    message->setDefaultButton(QMessageBox::Close);
+    message->setAttribute(Qt::WA_DeleteOnClose);
+    message->open();
 }
 
 void MainWindow::RestartEmulator() {
