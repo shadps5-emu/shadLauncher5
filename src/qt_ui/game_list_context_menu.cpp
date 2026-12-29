@@ -1633,17 +1633,21 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
         }
     });
     auto configure_dialog = [frame, current_game, gameinfo](bool create_cfg_from_global_cfg) {
-        SettingsDialog dlg(frame->m_gui_settings, frame->m_emu_settings, frame->m_ipc_client, 0,
-                           frame, &current_game, create_cfg_from_global_cfg);
-
-        connect(&dlg, &SettingsDialog::EmuSettingsApplied, [frame, gameinfo]() {
-            if (!gameinfo->has_custom_config) {
-                gameinfo->has_custom_config = true;
-                frame->ShowCustomConfigIcon(gameinfo);
-            }
-        });
+        SettingsDialog dlg(frame->m_gui_settings, frame->m_emu_settings, frame->m_ipc_client,
+                           SettingsDialog::Tab::System, frame, &current_game,
+                           create_cfg_from_global_cfg);
 
         dlg.exec();
+
+        // The file is there only when the game has settings of its own.
+        const auto path = Common::FS::GetUserPath(Common::FS::PathType::CustomConfigs) /
+                          (gameinfo->info.serial + ".json");
+        std::error_code ec;
+        const bool exists = std::filesystem::is_regular_file(path, ec) && !ec;
+        if (exists != gameinfo->has_custom_config) {
+            gameinfo->has_custom_config = exists;
+            frame->ShowCustomConfigIcon(gameinfo);
+        }
     };
     connect(configure, &QAction::triggered, frame,
             [configure_dialog = std::move(configure_dialog)]() { configure_dialog(true); });

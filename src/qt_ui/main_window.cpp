@@ -387,9 +387,9 @@ void MainWindow::createConnects() {
         exporter.ShowExportDialog();
     });
 
-    const auto open_settings = [this](int tabIndex) {
+    const auto open_settings = [this](SettingsDialog::Tab tab) {
         SettingsDialog* dlg =
-            new SettingsDialog(m_gui_settings, m_emu_settings, m_ipc_client, tabIndex, this);
+            new SettingsDialog(m_gui_settings, m_emu_settings, m_ipc_client, tab, this);
 
         connect(dlg, &SettingsDialog::GameFoldersChanged, this, [this]() {
             qDebug() << "Game folders changed!";
@@ -411,11 +411,21 @@ void MainWindow::createConnects() {
         dlg->open();
     };
     connect(ui->actionConfigGUI, &QAction::triggered, this,
-            [open_settings]() { open_settings(0); });
+            [open_settings]() { open_settings(SettingsDialog::Tab::Gui); });
+    connect(ui->actionConfigSystem, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::System); });
+    connect(ui->actionConfigGraphics, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Graphics); });
+    connect(ui->actionConfigAudio, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Audio); });
+    connect(ui->actionConfigInput, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Input); });
     connect(ui->actionConfigPaths, &QAction::triggered, this,
-            [open_settings]() { open_settings(1); });
+            [open_settings]() { open_settings(SettingsDialog::Tab::Paths); });
     connect(ui->actionConfigLog, &QAction::triggered, this,
-            [open_settings]() { open_settings(2); });
+            [open_settings]() { open_settings(SettingsDialog::Tab::Log); });
+    connect(ui->actionConfigDebug, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Debug); });
 
     connect(ui->bootGameAct, &QAction::triggered, this,
             [this] { MainWindow::StartGameWithArgs({}); });
@@ -423,7 +433,8 @@ void MainWindow::createConnects() {
     connect(ui->sysRebootAct, &QAction::triggered, this, &MainWindow::RestartGame);
     connect(ui->sysStopAct, &QAction::triggered, this, &MainWindow::StopGame);
 
-    connect(ui->toolbar_config, &QAction::triggered, this, [=]() { open_settings(0); });
+    connect(ui->toolbar_config, &QAction::triggered, this,
+            [=]() { open_settings(SettingsDialog::Tab::Gui); });
 
     // The action and its icon were already declared in main_window.ui; it had
     // simply never been put on the toolbar or connected to anything. Same
@@ -946,6 +957,7 @@ void MainWindow::RunGame() {
     auto info = last_game_info;
     auto appVersion = info->info.app_ver;
     auto gameSerial = info->info.serial;
+    EmulatorState::GetInstance()->SetRunningGameSerial(gameSerial);
     auto patches = MemoryPatcher::readPatches(gameSerial, appVersion);
     for (auto patch : patches) {
         m_ipc_client->sendMemoryPatches(patch.modName, patch.address, patch.value, patch.target,
@@ -1135,6 +1147,7 @@ void MainWindow::StartEmulatorExecutable(QString emulatorArg, QString gameArg,
         Core::FileSys::IsGameArchiveFile(gamePath) ? gamePath : gamePath.parent_path());
     auto appVersion = game.app_ver;
     auto gameSerial = game.serial;
+    EmulatorState::GetInstance()->SetRunningGameSerial(gameSerial);
     auto patches = MemoryPatcher::readPatches(gameSerial, appVersion);
     for (auto patch : patches) {
         m_ipc_client->sendMemoryPatches(patch.modName, patch.address, patch.value, patch.target,

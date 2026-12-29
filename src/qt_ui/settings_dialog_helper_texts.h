@@ -50,6 +50,52 @@ public:
         const QString gui_theme = tr("Theme:\\nChoose the stylesheet used for the launcher's interface. Drop .qss stylesheet files into the \"themes\" folder inside your user data directory to add custom themes.");
         const QString gui_background_image = tr("Background Image:\\nControl the opacity of the game background image.");
         const QString gui_show_background_image = tr("Show Background Image:\\nDisplay a background image behind the game list. Use the Opacity slider below to control how visible it is.");
+        //system
+        const QString system_language = tr("Language:\nThe console's language, which games use when they support it. It doesn't change the launcher's language.");
+        const QString system_date_format = tr("Date Format:\nHow games write dates.");
+        const QString system_time_format = tr("Time Format:\nWhether games write times with 12 or 24 hours.");
+        const QString system_time_zone = tr("Time Zone:\nThe console's time zone. Type to search for a city.");
+        const QString system_summertime = tr("Adjust for Daylight Saving Time:\nUses daylight saving time when the time zone has it.");
+        const QString system_trophy_disabled = tr("Disable Trophy Notifications:\nDoesn't show a notification when a trophy is earned. The trophy is still earned.");
+        const QString system_trophy_side = tr("Position:\nThe side of the screen that trophy notifications come from.");
+        const QString system_trophy_duration = tr("Duration:\nHow long a trophy notification stays on the screen, in seconds.");
+        //graphics
+        const QString gpu_device = tr("Device:\nThe graphics card that runs the games. Automatic picks the best one.");
+        const QString gpu_window_size = tr("Window Size:\nThe size of the game's window, in pixels. It doesn't change the resolution games render at.");
+        const QString gpu_full_screen = tr("Start in Full Screen:\nGames start in full screen instead of in a window.");
+        const QString gpu_full_screen_mode = tr("Full Screen Mode:\nBorderless: a window that covers the screen, for fast switching to other windows.\nExclusive: the game takes over the screen.");
+        const QString gpu_present_mode = tr("Present Mode:\nMailbox: no tearing, with the newest frame shown at each refresh.\nFifo (VSync): no tearing, with every frame shown in order. Fifo is also used if the device doesn't support the chosen mode.\nImmediate: the lowest delay, but the picture can tear.");
+        const QString gpu_fps_counter = tr("Show FPS Counter:\nShows the frame rate over the game.");
+        const QString gpu_readbacks = tr("Readbacks:\nWhether games can read what the GPU wrote to memory. Some games need it to display or behave correctly, but it lowers performance.\nPrecise is the most accurate and the slowest.");
+        const QString gpu_readback_images = tr("Read Back Linear Images:\nAlso lets games read the linear images that the GPU wrote. It can lower performance.");
+        const QString gpu_dma = tr("Direct Memory Access:\nLets shaders read any memory through its address, if the device supports it. Some games need it, but it can lower performance.");
+        const QString gpu_submit_interval = tr("Submit Interval:\nThe number of draws after which work is sent to the graphics card.\nAutomatic sends it only when the game's own work ends.");
+        const QString gpu_userfaultfd = tr("Track Memory with userfaultfd:\nFollows the game's memory writes with Linux's userfaultfd instead of signals.");
+        //audio
+        const QString audio_volume = tr("Volume:\nThe volume of the games. Above 100% the sound can distort.\nIf a game is running, it changes when you apply or save.");
+        const QString audio_backend = tr("Backend:\nThe library that plays the sound. OpenAL can also play surround sound over headphones (HRTF).");
+        const QString audio_main_device = tr("Main Device:\nThe device that plays the games' sound.");
+        const QString audio_padspk_device = tr("Controller Speaker:\nThe device that plays what games send to the controller's speaker.");
+        const QString audio_openal_main_device = tr("Main Device:\nThe device that plays the games' sound. OpenAL can know a device by another name than the one in the list: shadPS5 then uses the default device and writes this in its log. You can type a name.");
+        const QString audio_openal_padspk_device = tr("Controller Speaker:\nThe device that plays what games send to the controller's speaker. You can type a name.");
+        const QString audio_openal_hrtf = tr("HRTF:\nSurround sound over headphones. Automatic uses it when OpenAL detects headphones.");
+        const QString audio_openal_output = tr("Speakers:\nThe speakers that the sound is mixed for.");
+        //input
+        const QString input_cursor = tr("Hide Cursor:\nWhen the mouse cursor is hidden over the game.");
+        const QString input_cursor_timeout = tr("Hide After:\nHow long the cursor stays when it doesn't move, in seconds.");
+        const QString input_circle_enter = tr("Confirm with the Circle Button:\nCircle confirms and cross cancels in the console's dialogs, as on Japanese consoles.");
+        //debug
+        const QString debug_vk_validation = tr("Enable Validation Layers:\nChecks how Vulkan is used and logs the errors. It needs the Vulkan SDK and makes games much slower.");
+        const QString debug_vk_crash = tr("Enable Crash Diagnostics:\nLogs what the graphics card was doing when it stopped responding.");
+        const QString debug_vk_host = tr("Host Markers:\nLabels the emulator's own work for graphics debuggers such as RenderDoc.");
+        const QString debug_vk_guest = tr("Guest Markers:\nLabels the game's work for graphics debuggers such as RenderDoc.");
+        const QString debug_dump_shaders = tr("Dump Shaders:\nWrites the game's shaders to files in the user folder.");
+        const QString debug_shader_collect = tr("Collect Shaders:\nKeeps the game's shaders for the shader list in the emulator's developer tools.");
+        const QString debug_null_gpu = tr("Null GPU:\nDoesn't draw the game. Do not enable it to play.");
+        const QString debug_log_exceptions = tr("Log Exceptions:\nLogs the C++ exceptions that the game throws, with their type and where they come from.");
+        const QString debug_redzone = tr("Protect the Red Zone:\nKeeps the data that games have below their stack pointers from being overwritten by Windows. Games take longer to load with it, but can crash without it.");
+        const QString debug_aslr = tr("Randomize Addresses:\nPuts the game's memory at other addresses in each run, as the console does. Otherwise they are always the same.");
+        const QString debug_aslr_seed = tr("Seed:\nUses the addresses of an earlier run again: its seed is in the log.");
         //compatibility
         const QString compat_section = tr("Compatibility:\\nSettings for displaying and updating the game compatibility database.");
         const QString compat_check_on_startup = tr("Update Compatibility On Startup:\\nAutomatically update the compatibility database when shadPS4 starts.");
