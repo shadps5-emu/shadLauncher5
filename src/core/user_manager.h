@@ -80,6 +80,8 @@ public:
     const std::vector<User>& GetAllUsers() const;
     static std::filesystem::path GetHomeDir(s32 user_id);
     static std::filesystem::path GetInputsDir(s32 user_id);
+    // Where shadPS5 writes the trophies that the user has earned in a set
+    static std::filesystem::path GetTrophyFile(s32 user_id, const std::string& np_comm_id);
     Users CreateDefaultUsers();
     // Moves the old 1000-based IDs into shadPS5's range and drops the rest of the invalid ones.
     bool FixUserIds();

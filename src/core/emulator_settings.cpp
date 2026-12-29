@@ -183,19 +183,29 @@ bool EmulatorSettingsImpl::Save(const std::string& serial) {
             std::filesystem::create_directories(cfgDir);
             const auto path = cfgDir / (serial + ".json");
 
+            // Start from the file, as shadPS5 has more settings in it than this launcher knows.
             json j = json::object();
+            const bool exists = std::filesystem::exists(path);
+            if (exists) {
+                std::ifstream in{path};
+                j = json::parse(in, nullptr, /*allow_exceptions=*/false);
+                if (!j.is_object()) {
+                    LOG_WARNING(Config, "Replacing unreadable game config: {}", path.string());
+                    j = json::object();
+                }
+            }
 
-            json generalObj = json::object();
-            SaveGroupGameSpecific(m_general, generalObj);
-            j["General"] = generalObj;
+            SaveGroupGameSpecific(m_general, j, "General");
+            SaveGroupGameSpecific(m_log, j, "Log");
+            SaveGroupGameSpecific(m_debug, j, "Debug");
 
-            json logObj = json::object();
-            SaveGroupGameSpecific(m_log, logObj);
-            j["Log"] = logObj;
-
-            json debugObj = json::object();
-            SaveGroupGameSpecific(m_debug, debugObj);
-            j["Debug"] = debugObj;
+            // The game has only the global settings.
+            if (j.empty()) {
+                if (exists) {
+                    std::filesystem::remove(path);
+                }
+                return true;
+            }
 
             std::ofstream out(path);
             if (!out) {

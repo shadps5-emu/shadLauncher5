@@ -218,8 +218,7 @@ UdsViewer::SavedState UdsViewer::ReadState(const std::string& np_comm_id) const 
     if (np_comm_id.empty()) {
         return state;
     }
-    state.path =
-        UserManager::GetHomeDir(CurrentUserId(m_user_combo)) / "trophy" / (np_comm_id + ".json");
+    state.path = UserManager::GetTrophyFile(CurrentUserId(m_user_combo), np_comm_id);
     std::ifstream file(state.path);
     if (!file) {
         return state;

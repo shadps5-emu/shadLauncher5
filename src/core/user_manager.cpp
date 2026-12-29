@@ -31,6 +31,10 @@ fs::path UserManager::GetHomeDir(s32 user_id) {
     return Common::FS::GetUserPath(Common::FS::PathType::HomeDir) / UserDirName(user_id);
 }
 
+fs::path UserManager::GetTrophyFile(s32 user_id, const std::string& np_comm_id) {
+    return GetHomeDir(user_id) / "trophy2" / "nobackup" / "data" / (np_comm_id + ".json");
+}
+
 fs::path UserManager::GetInputsDir(s32 user_id) {
     return Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "inputs" / UserDirName(user_id);
 }

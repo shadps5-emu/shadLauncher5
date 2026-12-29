@@ -24,6 +24,7 @@
 #include "core/emulator_settings.h"
 #include "core/emulator_state.h"
 #include "core/file_sys/game_backend.h"
+#include "core/user_settings.h"
 #include "game_list_exporter.h"
 #include "game_list_frame.h"
 #include "gui_settings.h"
@@ -948,8 +949,8 @@ void MainWindow::RunGame() {
     auto patches = MemoryPatcher::readPatches(gameSerial, appVersion);
     for (auto patch : patches) {
         m_ipc_client->sendMemoryPatches(patch.modName, patch.address, patch.value, patch.target,
-                                        patch.size, patch.maskOffset, patch.littleEndian,
-                                        patch.mask, patch.maskOffset);
+                                        patch.size, false, patch.littleEndian, patch.mask,
+                                        patch.maskOffset);
     }
 
     m_ipc_client->startGame();
@@ -959,7 +960,10 @@ void MainWindow::onGameClosed() {
     EmulatorState::GetInstance()->SetGameRunning(false);
     is_paused = false;
 
-    // shadPS4 writes the session's play time to play_time.txt right before
+    // shadPS5 may have changed the users.
+    UserSettings.Load();
+
+    // shadPS5 writes the session's play time to play_time.txt right before
     // exiting; do a lightweight (no disk rescan) refresh so Last
     // Played/Time Played pick it up immediately instead of waiting for the
     // next manual refresh.
@@ -1134,8 +1138,8 @@ void MainWindow::StartEmulatorExecutable(QString emulatorArg, QString gameArg,
     auto patches = MemoryPatcher::readPatches(gameSerial, appVersion);
     for (auto patch : patches) {
         m_ipc_client->sendMemoryPatches(patch.modName, patch.address, patch.value, patch.target,
-                                        patch.size, patch.maskOffset, patch.littleEndian,
-                                        patch.mask, patch.maskOffset);
+                                        patch.size, false, patch.littleEndian, patch.mask,
+                                        patch.maskOffset);
     }
 
     m_ipc_client->startGame();

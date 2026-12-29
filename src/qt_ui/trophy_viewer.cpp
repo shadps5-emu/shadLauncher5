@@ -391,19 +391,11 @@ void TrophyViewer::PopulateTrophyWidget(QString title, s32 user_id) {
         }
 
         // Per-user unlock state. A missing file just means nothing is earned
-        // yet, so seed one rather than leaving the set unreadable.
-        const auto user_trophy_file =
-            UserManager::GetHomeDir(user_id) / "trophy" / (npCommId + ".json");
+        // yet. It's shadPS5's, so it's only read here.
+        const auto user_trophy_file = UserManager::GetTrophyFile(user_id, npCommId);
         TrophyProgress progress;
         if (!progress.Load(user_trophy_file)) {
             LOG_WARNING(Loader, "Couldn't read trophy progress: {}", user_trophy_file.string());
-        }
-        if (!std::filesystem::exists(user_trophy_file)) {
-            if (progress.np_comm_id.empty()) {
-                progress.np_comm_id = npCommId;
-            }
-            progress.SeedFrom(set);
-            progress.Save(user_trophy_file);
         }
 
         // Icons are addressed by trophy id ("trop0000.png"), not by directory

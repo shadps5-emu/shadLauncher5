@@ -154,8 +154,8 @@ static DeletePaths ResolveDeletePaths(const std::filesystem::path& addon_install
 
             for (const auto& user : users) {
                 QString user_file;
-                Common::FS::PathToQString(user_file, UserManager::GetHomeDir(user.user_id) /
-                                                         "trophy" / (np_comm_id + ".json"));
+                Common::FS::PathToQString(user_file,
+                                          UserManager::GetTrophyFile(user.user_id, np_comm_id));
                 paths.trophy_user_files.append(user_file);
             }
         }

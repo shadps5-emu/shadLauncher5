@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -79,9 +80,11 @@ struct OverrideItem {
     std::function<void(void* group_ptr, const nlohmann::json& entry,
                        std::vector<std::string>& changed)>
         apply;
-    /// Return the value that should be written to the per-game config file.
-    /// Falls back to base value if no game-specific override is set.
-    std::function<nlohmann::json(const void* group_ptr)> get_for_save;
+    /// The value the game has of its own, or nothing.
+    std::function<std::optional<nlohmann::json>(const void* group_ptr)> get_game_specific;
+
+    /// The global value.
+    std::function<nlohmann::json(const void* group_ptr)> get_global;
 
     /// Clear game_specific_value for this field.
     std::function<void(void* group_ptr)> reset_game_specific;
@@ -109,14 +112,20 @@ inline OverrideItem make_override(const char* key, Setting<T> Struct::*member) {
             }
         },
 
-        // --- get_for_save -------------------------------------------
-        // Returns game_specific_value when present, otherwise base value.
-        // This means a freshly-opened game-specific dialog still shows
-        // useful (current-global) values rather than empty entries.
-        [member](const void* base) -> nlohmann::json {
+        // --- get_game_specific --------------------------------------
+        [member](const void* base) -> std::optional<nlohmann::json> {
             const Struct* obj = reinterpret_cast<const Struct*>(base);
             const Setting<T>& src = obj->*member;
-            return nlohmann::json(src.game_specific_value.value_or(src.value));
+            if (!src.game_specific_value) {
+                return std::nullopt;
+            }
+            return nlohmann::json(*src.game_specific_value);
+        },
+
+        // --- get_global ---------------------------------------------
+        [member](const void* base) -> nlohmann::json {
+            const Struct* obj = reinterpret_cast<const Struct*>(base);
+            return nlohmann::json((obj->*member).value);
         },
 
         // --- reset_game_specific ------------------------------------
@@ -281,11 +290,29 @@ private:
         }
     }
 
-    // Write all overrideable fields from group into out (for game-specific save).
+    // Writes the game's own values from group into its section of the game's file. The dialog sets
+    // every field, so one that's the same as the global value isn't the game's own, unless the file
+    // has it already. The keys this launcher doesn't know are kept.
     template <typename Group>
-    static void SaveGroupGameSpecific(const Group& group, nlohmann::json& out) {
-        for (auto& item : group.GetOverrideableFields())
-            out[item.key] = item.get_for_save(&group);
+    static void SaveGroupGameSpecific(const Group& group, nlohmann::json& root,
+                                      const char* section) {
+        nlohmann::json out = nlohmann::json::object();
+        if (root.contains(section) && root[section].is_object()) {
+            out = root[section];
+        }
+        for (auto& item : group.GetOverrideableFields()) {
+            const auto value = item.get_game_specific(&group);
+            if (!value) {
+                out.erase(item.key);
+            } else if (out.contains(item.key) || *value != item.get_global(&group)) {
+                out[item.key] = *value;
+            }
+        }
+        if (out.empty()) {
+            root.erase(section);
+        } else {
+            root[section] = std::move(out);
+        }
     }
 
     // Discard every game-specific override in group.
