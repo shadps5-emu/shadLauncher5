@@ -300,8 +300,11 @@ struct AudioSettings {
     // A device's name, "Default Device" or "None".
     Setting<std::string> sdl_main_output_device{"Default Device"};
     Setting<std::string> sdl_padSpk_output_device{"Default Device"};
+    // A recording device's name, "Default Device" or "None".
+    Setting<std::string> sdl_mic_device{"Default Device"};
     Setting<std::string> openal_main_output_device{"Default Device"};
     Setting<std::string> openal_padSpk_output_device{"Default Device"};
+    Setting<std::string> openal_mic_device{"Default Device"};
     // 0 is automatic, 1 on and 2 off.
     Setting<u32> openal_hrtf{0};
     // 0 is automatic, 1 stereo, 2 quadraphonic, 3 5.1 and 4 7.1.
@@ -314,18 +317,21 @@ struct AudioSettings {
                                          &AudioSettings::sdl_main_output_device),
             make_override<AudioSettings>("sdl_padSpk_output_device",
                                          &AudioSettings::sdl_padSpk_output_device),
+            make_override<AudioSettings>("sdl_mic_device", &AudioSettings::sdl_mic_device),
             make_override<AudioSettings>("openal_main_output_device",
                                          &AudioSettings::openal_main_output_device),
             make_override<AudioSettings>("openal_padSpk_output_device",
                                          &AudioSettings::openal_padSpk_output_device),
+            make_override<AudioSettings>("openal_mic_device", &AudioSettings::openal_mic_device),
             make_override<AudioSettings>("openal_hrtf", &AudioSettings::openal_hrtf),
             make_override<AudioSettings>("openal_output_mode", &AudioSettings::openal_output_mode),
         };
     }
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(AudioSettings, audio_backend, sdl_main_output_device,
-                                   sdl_padSpk_output_device, openal_main_output_device,
-                                   openal_padSpk_output_device, openal_hrtf, openal_output_mode)
+                                   sdl_padSpk_output_device, sdl_mic_device,
+                                   openal_main_output_device, openal_padSpk_output_device,
+                                   openal_mic_device, openal_hrtf, openal_output_mode)
 
 // -------------------------------
 // GPU settings
@@ -589,6 +595,8 @@ public:
     // Audio settings
     SETTING_FORWARD(m_audio, AudioBackend, audio_backend)
     SETTING_FORWARD(m_audio, SdlMainOutputDevice, sdl_main_output_device)
+    SETTING_FORWARD(m_audio, SdlMicDevice, sdl_mic_device)
+    SETTING_FORWARD(m_audio, OpenALMicDevice, openal_mic_device)
     SETTING_FORWARD(m_audio, SdlPadSpkOutputDevice, sdl_padSpk_output_device)
     SETTING_FORWARD(m_audio, OpenALMainOutputDevice, openal_main_output_device)
     SETTING_FORWARD(m_audio, OpenALPadSpkOutputDevice, openal_padSpk_output_device)

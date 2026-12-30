@@ -225,11 +225,13 @@ SettingsDialog::SettingsDialog(std::shared_ptr<GUISettings> gui_settings,
     SubscribeRowHelpText(ui->volumeSlider, helptexts.settings.audio_volume);
     SubscribeHelpText(ui->volumeSpinBox, helptexts.settings.audio_volume);
     SubscribeRowHelpText(ui->audioBackendComboBox, helptexts.settings.audio_backend);
+    SubscribeRowHelpText(ui->sdlMicDeviceComboBox, helptexts.settings.audio_mic_device);
     SubscribeRowHelpText(ui->sdlMainDeviceComboBox, helptexts.settings.audio_main_device);
     SubscribeRowHelpText(ui->sdlPadSpkDeviceComboBox, helptexts.settings.audio_padspk_device);
     SubscribeRowHelpText(ui->openalMainDeviceComboBox, helptexts.settings.audio_openal_main_device);
     SubscribeRowHelpText(ui->openalPadSpkDeviceComboBox,
                          helptexts.settings.audio_openal_padspk_device);
+    SubscribeRowHelpText(ui->openalMicDeviceComboBox, helptexts.settings.audio_openal_mic_device);
     SubscribeRowHelpText(ui->openalHrtfComboBox, helptexts.settings.audio_openal_hrtf);
     SubscribeRowHelpText(ui->openalOutputModeComboBox, helptexts.settings.audio_openal_output);
 
@@ -312,15 +314,16 @@ static QString DeviceName(const QComboBox* combo_box) {
     return text.isEmpty() ? QStringLiteral("Default Device") : text;
 }
 
-// The names of the connected playback devices, as shadPS5 has them.
-static QStringList GetPlaybackDevices() {
+// The names of the connected playback or recording devices, as shadPS5 has them.
+static QStringList GetAudioDevices(bool recording) {
     QStringList names;
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         qWarning() << "Failed to initialize SDL's audio:" << SDL_GetError();
         return names;
     }
     int count = 0;
-    if (SDL_AudioDeviceID* devices = SDL_GetAudioPlaybackDevices(&count)) {
+    if (SDL_AudioDeviceID* devices = recording ? SDL_GetAudioRecordingDevices(&count)
+                                               : SDL_GetAudioPlaybackDevices(&count)) {
         for (int i = 0; i < count; ++i) {
             const char* name = SDL_GetAudioDeviceName(devices[i]);
             if (name != nullptr && !names.contains(QString::fromUtf8(name))) {
@@ -613,6 +616,8 @@ void SettingsDialog::LoadValuesFromConfig() {
     // ------------------ Audio tab -------------------------------------------------------
     ui->volumeSlider->setValue(m_emu_settings->GetVolumeSlider());
     SelectValue(ui->audioBackendComboBox, static_cast<int>(m_emu_settings->GetAudioBackend()));
+    SelectValue(ui->sdlMicDeviceComboBox,
+                QString::fromStdString(m_emu_settings->GetSdlMicDevice()));
     SelectValue(ui->sdlMainDeviceComboBox,
                 QString::fromStdString(m_emu_settings->GetSdlMainOutputDevice()));
     SelectValue(ui->sdlPadSpkDeviceComboBox,
@@ -621,6 +626,8 @@ void SettingsDialog::LoadValuesFromConfig() {
                 QString::fromStdString(m_emu_settings->GetOpenALMainOutputDevice()));
     SelectValue(ui->openalPadSpkDeviceComboBox,
                 QString::fromStdString(m_emu_settings->GetOpenALPadSpkOutputDevice()));
+    SelectValue(ui->openalMicDeviceComboBox,
+                QString::fromStdString(m_emu_settings->GetOpenALMicDevice()));
     SelectValue(ui->openalHrtfComboBox, static_cast<int>(m_emu_settings->GetOpenALHrtf()));
     SelectValue(ui->openalOutputModeComboBox,
                 static_cast<int>(m_emu_settings->GetOpenALOutputMode()));
@@ -803,6 +810,8 @@ void SettingsDialog::ApplyValuesToBackend() {
     // ------------------ Audio tab -------------------------------------------------------
     m_emu_settings->SetVolumeSlider(ui->volumeSlider->value(), is_specific);
     m_emu_settings->SetAudioBackend(ui->audioBackendComboBox->currentData().toInt(), is_specific);
+    m_emu_settings->SetSdlMicDevice(
+        ui->sdlMicDeviceComboBox->currentData().toString().toStdString(), is_specific);
     m_emu_settings->SetSdlMainOutputDevice(
         ui->sdlMainDeviceComboBox->currentData().toString().toStdString(), is_specific);
     m_emu_settings->SetSdlPadSpkOutputDevice(
@@ -811,6 +820,8 @@ void SettingsDialog::ApplyValuesToBackend() {
         DeviceName(ui->openalMainDeviceComboBox).toStdString(), is_specific);
     m_emu_settings->SetOpenALPadSpkOutputDevice(
         DeviceName(ui->openalPadSpkDeviceComboBox).toStdString(), is_specific);
+    m_emu_settings->SetOpenALMicDevice(DeviceName(ui->openalMicDeviceComboBox).toStdString(),
+                                       is_specific);
     m_emu_settings->SetOpenALHrtf(ui->openalHrtfComboBox->currentData().toInt(), is_specific);
     m_emu_settings->SetOpenALOutputMode(ui->openalOutputModeComboBox->currentData().toInt(),
                                         is_specific);
@@ -1068,7 +1079,7 @@ void SettingsDialog::PopulateComboBoxes() {
     // Audio
     ui->audioBackendComboBox->addItem("SDL", 0);
     ui->audioBackendComboBox->addItem("OpenAL", 1);
-    const QStringList devices = GetPlaybackDevices();
+    const QStringList devices = GetAudioDevices(false);
     for (auto* combo_box : {ui->sdlMainDeviceComboBox, ui->sdlPadSpkDeviceComboBox,
                             ui->openalMainDeviceComboBox, ui->openalPadSpkDeviceComboBox}) {
         combo_box->addItem(tr("Default Device"), "Default Device");
@@ -1077,8 +1088,17 @@ void SettingsDialog::PopulateComboBoxes() {
             combo_box->addItem(device, device);
         }
     }
+    const QStringList microphones = GetAudioDevices(true);
+    for (auto* combo_box : {ui->sdlMicDeviceComboBox, ui->openalMicDeviceComboBox}) {
+        combo_box->addItem(tr("Default Device"), "Default Device");
+        combo_box->addItem(tr("None"), "None");
+        for (const QString& device : microphones) {
+            combo_box->addItem(device, device);
+        }
+    }
     // OpenAL can have other names for the devices than SDL.
-    for (auto* combo_box : {ui->openalMainDeviceComboBox, ui->openalPadSpkDeviceComboBox}) {
+    for (auto* combo_box : {ui->openalMainDeviceComboBox, ui->openalPadSpkDeviceComboBox,
+                            ui->openalMicDeviceComboBox}) {
         combo_box->setEditable(true);
         combo_box->setInsertPolicy(QComboBox::NoInsert);
     }
@@ -1137,10 +1157,12 @@ void SettingsDialog::MapUIControls() {
     m_uiSettingMap[ui->pipelineCacheCheckBox] = {"pipeline_cache_enabled", "Vulkan"};
     m_uiSettingMap[ui->volumeSlider] = {"volume_slider", "General"};
     m_uiSettingMap[ui->audioBackendComboBox] = {"audio_backend", "Audio"};
+    m_uiSettingMap[ui->sdlMicDeviceComboBox] = {"sdl_mic_device", "Audio"};
     m_uiSettingMap[ui->sdlMainDeviceComboBox] = {"sdl_main_output_device", "Audio"};
     m_uiSettingMap[ui->sdlPadSpkDeviceComboBox] = {"sdl_padSpk_output_device", "Audio"};
     m_uiSettingMap[ui->openalMainDeviceComboBox] = {"openal_main_output_device", "Audio"};
     m_uiSettingMap[ui->openalPadSpkDeviceComboBox] = {"openal_padSpk_output_device", "Audio"};
+    m_uiSettingMap[ui->openalMicDeviceComboBox] = {"openal_mic_device", "Audio"};
     m_uiSettingMap[ui->openalHrtfComboBox] = {"openal_hrtf", "Audio"};
     m_uiSettingMap[ui->openalOutputModeComboBox] = {"openal_output_mode", "Audio"};
     m_uiSettingMap[ui->cursorStateComboBox] = {"cursor_state", "Input"};

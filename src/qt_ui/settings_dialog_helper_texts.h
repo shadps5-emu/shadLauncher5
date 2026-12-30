@@ -75,10 +75,12 @@ public:
         //audio
         const QString audio_volume = tr("Volume:\nThe volume of the games. Above 100% the sound can distort.\nIf a game is running, it changes when you apply or save.");
         const QString audio_backend = tr("Backend:\nThe library that plays the sound. OpenAL can also play surround sound over headphones (HRTF).");
+        const QString audio_mic_device = tr("Microphone:\nThe microphone that games hear. It is only used while a game has it open.\nWith None, games hear silence. Bluetooth headphones can sound worse while their microphone is used: choose None or another microphone then.");
         const QString audio_main_device = tr("Main Device:\nThe device that plays the games' sound.");
         const QString audio_padspk_device = tr("Controller Speaker:\nThe device that plays what games send to the controller's speaker.");
         const QString audio_openal_main_device = tr("Main Device:\nThe device that plays the games' sound. OpenAL can know a device by another name than the one in the list: shadPS5 then uses the default device and writes this in its log. You can type a name.");
         const QString audio_openal_padspk_device = tr("Controller Speaker:\nThe device that plays what games send to the controller's speaker. You can type a name.");
+        const QString audio_openal_mic_device = tr("Microphone:\nThe microphone that games hear. It is only used while a game has it open.\nWith None, games hear silence. You can type a name. Bluetooth headphones can sound worse while their microphone is used: choose None or another microphone then.");
         const QString audio_openal_hrtf = tr("HRTF:\nSurround sound over headphones. Automatic uses it when OpenAL detects headphones.");
         const QString audio_openal_output = tr("Speakers:\nThe speakers that the sound is mixed for.");
         //input

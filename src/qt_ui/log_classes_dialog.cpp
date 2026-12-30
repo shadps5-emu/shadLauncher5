@@ -45,6 +45,7 @@ constexpr LogClassInfo kClasses[] = {
     {"Lib.Agc", "libSceAgc", true},
     {"Lib.Ajm", "libSceAjm", false},
     {"Lib.AppContent", "libSceAppContent", false},
+    {"Lib.AudioIn", "libSceAudioIn", false},
     {"Lib.AudioOut", "libSceAudioOut", false},
     {"Lib.CommonDialog", "libSceCommonDialog", false},
     {"Lib.Kernel", "libKernel", true},
