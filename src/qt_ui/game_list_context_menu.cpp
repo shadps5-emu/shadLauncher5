@@ -11,6 +11,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
@@ -100,7 +101,11 @@ struct DeletePaths {
     QString game;
     QString update;
     QString dlc;
-    QString save_data;
+    struct UserSave {
+        QString user;
+        QString path;
+    };
+    std::vector<UserSave> save_data; // of the users that have any
     QString shader_cache_dir;
     QString shader_cache_zip;
     QStringList trophy_dirs;
@@ -120,9 +125,19 @@ static DeletePaths ResolveDeletePaths(const std::filesystem::path& addon_install
             addon_install_dir / Common::FS::PathFromQString(paths.game).parent_path().filename());
     }
 
-    const s32 default_user_id = UserSettings.GetUserManager().GetDefaultUser().user_id;
-    Common::FS::PathToQString(paths.save_data, UserManager::GetHomeDir(default_user_id) /
-                                                   "savedata_prospero" / gameinfo->info.serial);
+    // Without a serial, the path would be that of every game's saves.
+    if (!gameinfo->info.serial.empty()) {
+        for (const auto& user : UserSettings.GetUserManager().GetAllUsers()) {
+            const auto path =
+                UserManager::GetHomeDir(user.user_id) / "savedata_prospero" / gameinfo->info.serial;
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec)) {
+                auto& save = paths.save_data.emplace_back();
+                save.user = QString::fromStdString(user.user_name);
+                Common::FS::PathToQString(save.path, path);
+            }
+        }
+    }
 
     Common::FS::PathToQString(paths.shader_cache_dir,
                               Common::FS::GetUserPath(Common::FS::PathType::CacheDir) /
@@ -190,6 +205,31 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
                                                  : std::filesystem::path{},
                            gameinfo);
 
+    auto deleteSaves = [frame, gameinfo](const std::vector<DeletePaths::UserSave>& saves) {
+        QStringList users;
+        for (const auto& save : saves) {
+            users << save.user;
+        }
+        if (QMessageBox::question(frame, tr("Delete Save Data"),
+                                  tr("Are you sure you want to delete %1's save data of: %2?\n\n"
+                                     "This cannot be undone.")
+                                      .arg(QString::fromStdString(gameinfo->info.name),
+                                           users.join(QStringLiteral(", "))),
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+        for (const auto& save : saves) {
+            std::error_code ec;
+            std::filesystem::remove_all(Common::FS::PathFromQString(save.path), ec);
+            if (ec) {
+                QMessageBox::critical(frame, tr("Error"),
+                                      tr("The save data of %1 could not be deleted: %2")
+                                          .arg(save.user, QString::fromStdString(ec.message())));
+            }
+        }
+    };
+
     auto deleteHandler = [frame, gameinfo, delete_paths](GameListFrame::DeleteType type) {
         bool error = false;
         QString folder_path;
@@ -198,7 +238,6 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
         const QString& game_path = delete_paths.game;
         const QString& update_path = delete_paths.update;
         const QString& dlc_path = delete_paths.dlc;
-        const QString& save_data_path = delete_paths.save_data;
 
         auto remove_path = [](const QString& path) {
             const std::filesystem::path path_to_delete = Common::FS::PathFromQString(path);
@@ -282,16 +321,6 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
             }
             folder_path = dlc_path;
             message_type = tr("DLC");
-            break;
-
-        case GameListFrame::DeleteType::SaveData:
-            if (!std::filesystem::exists(Common::FS::PathFromQString(save_data_path))) {
-                QMessageBox::critical(frame, tr("Error"),
-                                      tr("This game has no save data to delete!"));
-                return;
-            }
-            folder_path = save_data_path;
-            message_type = tr("Save Data");
             break;
 
         case GameListFrame::DeleteType::Trophy: {
@@ -1278,8 +1307,22 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     // the same thing. Kept wired up but out of sight; flip this back to
     // has_update to bring it back.
     delete_game_and_update->setVisible(false);
-    QAction* delete_save_data = delete_menu->addAction(tr("&Delete Save Data"));
-    delete_save_data->setVisible(DeleteTargetExists(delete_paths.save_data));
+    const auto& saves = delete_paths.save_data;
+    if (saves.size() == 1) {
+        connect(delete_menu->addAction(tr("&Delete Save Data")), &QAction::triggered, frame,
+                [deleteSaves, saves] { deleteSaves(saves); });
+    } else if (!saves.empty()) {
+        QMenu* save_menu = delete_menu->addMenu(tr("&Delete Save Data"));
+        for (const auto& save : saves) {
+            // A single & in a name would be taken for a mnemonic.
+            QString text = save.user;
+            connect(save_menu->addAction(text.replace('&', "&&")), &QAction::triggered, frame,
+                    [deleteSaves, save] { deleteSaves({save}); });
+        }
+        save_menu->addSeparator();
+        connect(save_menu->addAction(tr("All Users")), &QAction::triggered, frame,
+                [deleteSaves, saves] { deleteSaves(saves); });
+    }
     QAction* delete_DLC = delete_menu->addAction(tr("&Delete DLC "));
     delete_DLC->setVisible(DeleteTargetExists(delete_paths.dlc));
     QAction* delete_trophy = delete_menu->addAction(tr("&Delete Trophy"));
@@ -1337,8 +1380,6 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
         });
     }
 
-    connect(delete_save_data, &QAction::triggered, frame,
-            [=] { deleteHandler(GameListFrame::DeleteType::SaveData); });
     connect(delete_DLC, &QAction::triggered, frame,
             [=] { deleteHandler(GameListFrame::DeleteType::DLC); });
     connect(delete_trophy, &QAction::triggered, frame,
