@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 shadLauncher5 Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <utility>
 #include "emulator_state.h"
 
 std::shared_ptr<EmulatorState> EmulatorState::s_instance = nullptr;
@@ -28,6 +29,16 @@ bool EmulatorState::IsGameRunning() const {
 }
 void EmulatorState::SetGameRunning(bool running) {
     m_running = running;
+    if (!running) {
+        m_running_game_serial.clear();
+    }
+}
+
+std::string EmulatorState::GetRunningGameSerial() const {
+    return m_running_game_serial;
+}
+void EmulatorState::SetRunningGameSerial(std::string serial) {
+    m_running_game_serial = std::move(serial);
 }
 
 bool EmulatorState::IsAutoPatchesLoadEnabled() const {

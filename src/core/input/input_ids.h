@@ -15,15 +15,13 @@ struct HotkeyDef {
     std::string_view default_display;
 };
 
-inline constexpr std::array<HotkeyDef, 9> kKnownHotkeys{{
+// Those that shadPS5 has (HotkeyDefaults in its src/input/input_config.cpp). It skips any other.
+inline constexpr std::array<HotkeyDef, 6> kKnownHotkeys{{
     {"hotkey_fullscreen", "f11"},
     {"hotkey_show_fps", "f10"},
-    {"hotkey_capture_frame", "f1"},
-    {"hotkey_toggle_mouse_to_joystick", "f7"},
     {"hotkey_add_virtual_user", "f5"},
     {"hotkey_remove_virtual_user", "f4"},
     {"hotkey_port_config", "f3"},
-    {"hotkey_unlock_trophy", "lctrl+f9"},
     {"hotkey_quit", "lctrl+lshift+end"},
 }};
 
@@ -198,6 +196,14 @@ inline constexpr std::array<std::string_view, 3> kTouchpadOutputNames{{
     "touchpad_left",
     "touchpad_center",
     "touchpad_right",
+}};
+// shadPS5 has these names too, but doesn't do anything with them yet. They're not offered until
+// then.
+inline constexpr std::array<std::string_view, 4> kTouchpadSwipeOutputNames{{
+    "touchpad_swipe_up",
+    "touchpad_swipe_down",
+    "touchpad_swipe_left",
+    "touchpad_swipe_right",
 }};
 // touchpad_center doubles as an input (a real touchpad press).
 inline constexpr std::string_view kTouchpadCenterInput = "touchpad_center";

@@ -20,11 +20,24 @@ void IpcClient::startEmulator(const QFileInfo& exe, const QStringList& args, con
         process = nullptr;
     }
     process = new QProcess(this);
+    buffer.clear();
     stdoutBuffer.clear();
+    errorText.clear();
+    stopRequested = false;
+    parsingState = ParsingState::normal;
 
     connect(process, &QProcess::readyReadStandardError, this, [this] { onStderr(); });
     connect(process, &QProcess::readyReadStandardOutput, this, [this] { onStdout(); });
     connect(process, &QProcess::finished, this, [this] { onProcessClosed(); });
+    // finished doesn't come for a process that didn't start. Queued, as this can come from start().
+    connect(
+        process, &QProcess::errorOccurred, this,
+        [this](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                onProcessClosed();
+            }
+        },
+        Qt::QueuedConnection);
 
     process->setProcessChannelMode(QProcess::SeparateChannels);
 
@@ -51,6 +64,7 @@ void IpcClient::resumeGame() {
 }
 
 void IpcClient::stopEmulator() {
+    stopRequested = true;
     writeLine("STOP");
 }
 
@@ -107,7 +121,13 @@ void IpcClient::onStderr() {
         }
 
         const QString s = QString::fromUtf8(line.mid(1)).trimmed();
-        if (s == "#IPC_ENABLED") {
+        if (parsingState == ParsingState::normal && s.startsWith("ERROR ")) {
+            LOG_ERROR(IPC, "{}", s.toStdString());
+            // The first one is the cause of the others.
+            if (errorText.isEmpty()) {
+                errorText = s.mid(6);
+            }
+        } else if (s == "#IPC_ENABLED") {
             LOG_INFO(IPC, "IPC detected");
         } else if (s == "ENABLE_MEMORY_PATCH") {
             supportedCapabilities["memory_patch"] = true;
@@ -198,11 +218,32 @@ void IpcClient::emitStdoutLines(bool final) {
     }
 }
 
+QString IpcClient::failureReason() const {
+    if (process == nullptr || stopRequested) {
+        return {};
+    }
+    if (process->error() == QProcess::FailedToStart) {
+        return tr("The emulator couldn't be started: %1").arg(process->errorString());
+    }
+    if (!errorText.isEmpty()) {
+        return errorText;
+    }
+    if (process->exitStatus() == QProcess::CrashExit) {
+        return tr("The emulator crashed.");
+    }
+    if (process->exitCode() != 0) {
+        return tr("The emulator ended with the exit code %1.").arg(process->exitCode());
+    }
+    return {};
+}
+
 void IpcClient::onProcessClosed() {
     if (process) {
+        onStderr();
         stdoutBuffer.append(process->readAllStandardOutput());
     }
     emitStdoutLines(true);
+    const QString reason = failureReason();
     gameClosedFunc();
     if (process) {
         process->disconnect();
@@ -212,6 +253,8 @@ void IpcClient::onProcessClosed() {
     if (pendingRestart) {
         pendingRestart = false;
         restartEmulatorFunc();
+    } else if (!reason.isEmpty()) {
+        emit EmulatorFailed(reason);
     }
 }
 

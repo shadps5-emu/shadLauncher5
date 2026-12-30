@@ -17,6 +17,8 @@ class IpcClient : public QObject {
 
 signals:
     void LogEntrySent(QString entry, QColor textColor);
+    // The emulator couldn't be started, or ended because of an error. The user didn't stop it.
+    void EmulatorFailed(QString reason);
 
 public:
     explicit IpcClient(QObject* parent = nullptr);
@@ -52,13 +54,17 @@ private:
     // Emits every complete line in stdoutBuffer; with final set, also the unterminated rest.
     void emitStdoutLines(bool final);
     void onProcessClosed();
+    // Why the emulator failed, or empty when it ended as it should.
+    QString failureReason() const;
     void writeLine(const QString& text);
 
     QProcess* process = nullptr;
     QByteArray buffer;       // stderr, until a full line has arrived
     QByteArray stdoutBuffer; // stdout, until a full line has arrived
+    QString errorText;       // why the emulator says that it ended
     bool pendingRestart = false;
+    bool stopRequested = false;
 
-    ParsingState parsingState;
-    int argsCounter;
+    ParsingState parsingState = ParsingState::normal;
+    int argsCounter = 0;
 };

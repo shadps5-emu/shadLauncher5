@@ -11,6 +11,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
@@ -100,7 +101,11 @@ struct DeletePaths {
     QString game;
     QString update;
     QString dlc;
-    QString save_data;
+    struct UserSave {
+        QString user;
+        QString path;
+    };
+    std::vector<UserSave> save_data; // of the users that have any
     QString shader_cache_dir;
     QString shader_cache_zip;
     QStringList trophy_dirs;
@@ -114,16 +119,25 @@ static DeletePaths ResolveDeletePaths(const std::filesystem::path& addon_install
     Common::FS::PathToQString(paths.game, gameinfo->info.path);
     Common::FS::PathToQString(paths.update, gameinfo->info.update_path);
 
-    if (!addon_install_dir.empty()) {
-        Common::FS::PathToQString(
-            paths.dlc,
-            addon_install_dir / Common::FS::PathFromQString(paths.game).parent_path().filename());
+    // Where shadPS5 looks for it, and add-on packages are installed. Without a serial, the path
+    // would be that of every game's.
+    if (!addon_install_dir.empty() && !gameinfo->info.serial.empty()) {
+        Common::FS::PathToQString(paths.dlc, addon_install_dir / gameinfo->info.serial);
     }
 
-    const std::string default_user_id =
-        std::to_string(UserSettings.GetUserManager().GetDefaultUser().user_id);
-    Common::FS::PathToQString(paths.save_data, EmulatorSettings.GetHomeDir() / default_user_id /
-                                                   "savedata" / gameinfo->info.serial);
+    // Without a serial, the path would be that of every game's saves.
+    if (!gameinfo->info.serial.empty()) {
+        for (const auto& user : UserSettings.GetUserManager().GetAllUsers()) {
+            const auto path =
+                UserManager::GetHomeDir(user.user_id) / "savedata_prospero" / gameinfo->info.serial;
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec)) {
+                auto& save = paths.save_data.emplace_back();
+                save.user = QString::fromStdString(user.user_name);
+                Common::FS::PathToQString(save.path, path);
+            }
+        }
+    }
 
     Common::FS::PathToQString(paths.shader_cache_dir,
                               Common::FS::GetUserPath(Common::FS::PathType::CacheDir) /
@@ -155,9 +169,8 @@ static DeletePaths ResolveDeletePaths(const std::filesystem::path& addon_install
 
             for (const auto& user : users) {
                 QString user_file;
-                Common::FS::PathToQString(user_file, EmulatorSettings.GetHomeDir() /
-                                                         std::to_string(user.user_id) / "trophy" /
-                                                         (np_comm_id + ".json"));
+                Common::FS::PathToQString(user_file,
+                                          UserManager::GetTrophyFile(user.user_id, np_comm_id));
                 paths.trophy_user_files.append(user_file);
             }
         }
@@ -192,6 +205,31 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
                                                  : std::filesystem::path{},
                            gameinfo);
 
+    auto deleteSaves = [frame, gameinfo](const std::vector<DeletePaths::UserSave>& saves) {
+        QStringList users;
+        for (const auto& save : saves) {
+            users << save.user;
+        }
+        if (QMessageBox::question(frame, tr("Delete Save Data"),
+                                  tr("Are you sure you want to delete %1's save data of: %2?\n\n"
+                                     "This cannot be undone.")
+                                      .arg(QString::fromStdString(gameinfo->info.name),
+                                           users.join(QStringLiteral(", "))),
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No) != QMessageBox::Yes) {
+            return;
+        }
+        for (const auto& save : saves) {
+            std::error_code ec;
+            std::filesystem::remove_all(Common::FS::PathFromQString(save.path), ec);
+            if (ec) {
+                QMessageBox::critical(frame, tr("Error"),
+                                      tr("The save data of %1 could not be deleted: %2")
+                                          .arg(save.user, QString::fromStdString(ec.message())));
+            }
+        }
+    };
+
     auto deleteHandler = [frame, gameinfo, delete_paths](GameListFrame::DeleteType type) {
         bool error = false;
         QString folder_path;
@@ -200,7 +238,6 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
         const QString& game_path = delete_paths.game;
         const QString& update_path = delete_paths.update;
         const QString& dlc_path = delete_paths.dlc;
-        const QString& save_data_path = delete_paths.save_data;
 
         auto remove_path = [](const QString& path) {
             const std::filesystem::path path_to_delete = Common::FS::PathFromQString(path);
@@ -284,16 +321,6 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
             }
             folder_path = dlc_path;
             message_type = tr("DLC");
-            break;
-
-        case GameListFrame::DeleteType::SaveData:
-            if (!std::filesystem::exists(Common::FS::PathFromQString(save_data_path))) {
-                QMessageBox::critical(frame, tr("Error"),
-                                      tr("This game has no save data to delete!"));
-                return;
-            }
-            folder_path = save_data_path;
-            message_type = tr("Save Data");
             break;
 
         case GameListFrame::DeleteType::Trophy: {
@@ -1154,10 +1181,10 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     QAction* dump_elf_info = manage_game_menu->addAction(tr("&Dump ELF Info from eboot.bin..."));
     QAction* module_elf_info = manage_game_menu->addAction(tr("ELF Info for a &Module..."));
     module_elf_info->setToolTip(tr("Pick any module of the game (sce_module or any other folder) "
-                                   "or of sys_modules and open it in ELF Info."));
+                                   "or of sys_fw and open it in ELF Info."));
     QAction* tech_info = manage_game_menu->addAction(tr("Engine && &Middleware Info..."));
     QAction* find_export = manage_game_menu->addAction(tr("&Find Export..."));
-    find_export->setToolTip(tr("Find which of the game's modules (or sys_modules) provides a "
+    find_export->setToolTip(tr("Find which of the game's modules (or sys_fw) provides a "
                                "function, by name or NID."));
 
     // Categories menu
@@ -1280,8 +1307,22 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     // the same thing. Kept wired up but out of sight; flip this back to
     // has_update to bring it back.
     delete_game_and_update->setVisible(false);
-    QAction* delete_save_data = delete_menu->addAction(tr("&Delete Save Data"));
-    delete_save_data->setVisible(DeleteTargetExists(delete_paths.save_data));
+    const auto& saves = delete_paths.save_data;
+    if (saves.size() == 1) {
+        connect(delete_menu->addAction(tr("&Delete Save Data")), &QAction::triggered, frame,
+                [deleteSaves, saves] { deleteSaves(saves); });
+    } else if (!saves.empty()) {
+        QMenu* save_menu = delete_menu->addMenu(tr("&Delete Save Data"));
+        for (const auto& save : saves) {
+            // A single & in a name would be taken for a mnemonic.
+            QString text = save.user;
+            connect(save_menu->addAction(text.replace('&', "&&")), &QAction::triggered, frame,
+                    [deleteSaves, save] { deleteSaves({save}); });
+        }
+        save_menu->addSeparator();
+        connect(save_menu->addAction(tr("All Users")), &QAction::triggered, frame,
+                [deleteSaves, saves] { deleteSaves(saves); });
+    }
     QAction* delete_DLC = delete_menu->addAction(tr("&Delete DLC "));
     delete_DLC->setVisible(DeleteTargetExists(delete_paths.dlc));
     QAction* delete_trophy = delete_menu->addAction(tr("&Delete Trophy"));
@@ -1339,8 +1380,6 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
         });
     }
 
-    connect(delete_save_data, &QAction::triggered, frame,
-            [=] { deleteHandler(GameListFrame::DeleteType::SaveData); });
     connect(delete_DLC, &QAction::triggered, frame,
             [=] { deleteHandler(GameListFrame::DeleteType::DLC); });
     connect(delete_trophy, &QAction::triggered, frame,
@@ -1466,7 +1505,7 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
 
                     auto* dialog = new ElfInfoDialog(title, *result.info, suggested_name, frame,
                                                      result.data, title);
-                    dialog->SetGameContext(game_root, EmulatorSettings.GetSysModulesDir(), title);
+                    dialog->SetGameContext(game_root, EmulatorSettings.GetSysFwDir(), title);
                     dialog->setAttribute(Qt::WA_DeleteOnClose);
                     dialog->show();
                 });
@@ -1491,7 +1530,7 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     connect(module_elf_info, &QAction::triggered, frame, [frame, name, serial, current_game] {
         const QString title = name % QStringLiteral(" [") % serial % QStringLiteral("]");
         auto* dialog = new ModulePickerDialog(title, std::filesystem::path(current_game.path),
-                                              EmulatorSettings.GetSysModulesDir(),
+                                              EmulatorSettings.GetSysFwDir(),
                                               /*include_sys_modules=*/false, frame);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();
@@ -1500,7 +1539,7 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     connect(find_export, &QAction::triggered, frame, [frame, name, serial, current_game] {
         const QString title = name % QStringLiteral(" [") % serial % QStringLiteral("]");
         auto* dialog = new FindExportDialog(title, std::filesystem::path(current_game.path),
-                                            EmulatorSettings.GetSysModulesDir(), QString(),
+                                            EmulatorSettings.GetSysFwDir(), QString(),
                                             /*include_sys_modules=*/false, frame);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();
@@ -1635,17 +1674,21 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
         }
     });
     auto configure_dialog = [frame, current_game, gameinfo](bool create_cfg_from_global_cfg) {
-        SettingsDialog dlg(frame->m_gui_settings, frame->m_emu_settings, frame->m_ipc_client, 0,
-                           frame, &current_game, create_cfg_from_global_cfg);
-
-        connect(&dlg, &SettingsDialog::EmuSettingsApplied, [frame, gameinfo]() {
-            if (!gameinfo->has_custom_config) {
-                gameinfo->has_custom_config = true;
-                frame->ShowCustomConfigIcon(gameinfo);
-            }
-        });
+        SettingsDialog dlg(frame->m_gui_settings, frame->m_emu_settings, frame->m_ipc_client,
+                           SettingsDialog::Tab::System, frame, &current_game,
+                           create_cfg_from_global_cfg);
 
         dlg.exec();
+
+        // The file is there only when the game has settings of its own.
+        const auto path = Common::FS::GetUserPath(Common::FS::PathType::CustomConfigs) /
+                          (gameinfo->info.serial + ".json");
+        std::error_code ec;
+        const bool exists = std::filesystem::is_regular_file(path, ec) && !ec;
+        if (exists != gameinfo->has_custom_config) {
+            gameinfo->has_custom_config = exists;
+            frame->ShowCustomConfigIcon(gameinfo);
+        }
     };
     connect(configure, &QAction::triggered, frame,
             [configure_dialog = std::move(configure_dialog)]() { configure_dialog(true); });

@@ -5,7 +5,8 @@
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
-#include <map>
+#include <type_traits>
+#include <utility>
 #include <common/path_util.h>
 #include <common/scm_rev.h>
 #include "common/logging/log.h"
@@ -47,11 +48,6 @@ void EmulatorSettingsImpl::PrintChangedSummary(const std::vector<std::string>& c
 
 // ── Singleton ────────────────────────────────────────────────────────
 EmulatorSettingsImpl::EmulatorSettingsImpl() = default;
-
-EmulatorSettingsImpl::~EmulatorSettingsImpl() {
-    if (m_loaded)
-        Save();
-}
 
 std::shared_ptr<EmulatorSettingsImpl> EmulatorSettingsImpl::GetInstance() {
     std::lock_guard lock(s_mutex);
@@ -127,26 +123,25 @@ const std::vector<bool> EmulatorSettingsImpl::GetGameInstallDirsEnabled() {
     return enabled_dirs;
 }
 
-std::filesystem::path EmulatorSettingsImpl::GetHomeDir() {
-    if (m_general.home_dir.value.empty()) {
-        return Common::FS::GetUserPath(Common::FS::PathType::HomeDir);
-    }
-    return m_general.home_dir.value;
+static std::filesystem::path DefaultSysFwDir() {
+    return Common::FS::GetUserPath(Common::FS::PathType::UserDir) / Common::FS::PS5_DIR;
 }
 
-void EmulatorSettingsImpl::SetHomeDir(const std::filesystem::path& dir) {
-    m_general.home_dir.value = dir;
+std::filesystem::path EmulatorSettingsImpl::GetSysFwDir() {
+    return m_general.sys_fw_dir.value.empty() ? DefaultSysFwDir() : m_general.sys_fw_dir.value;
 }
 
-std::filesystem::path EmulatorSettingsImpl::GetSysModulesDir() {
-    if (m_general.sys_modules_dir.value.empty()) {
-        return Common::FS::GetUserPath(Common::FS::PathType::SysModuleDir);
-    }
-    return m_general.sys_modules_dir.value;
+void EmulatorSettingsImpl::SetSysFwDir(const std::filesystem::path& dir) {
+    // The user folder's is stored as empty, so that it's still right when that folder is moved.
+    m_general.sys_fw_dir.value = dir == DefaultSysFwDir() ? std::filesystem::path{} : dir;
+    ApplySysFwDir();
 }
 
-void EmulatorSettingsImpl::SetSysModulesDir(const std::filesystem::path& dir) {
-    m_general.sys_modules_dir.value = dir;
+void EmulatorSettingsImpl::ApplySysFwDir() {
+    std::error_code ec;
+    const auto dir = GetSysFwDir();
+    // As shadPS5 does when it isn't there
+    Common::FS::SetPs5Root(std::filesystem::is_directory(dir, ec) ? dir : DefaultSysFwDir());
 }
 
 std::filesystem::path EmulatorSettingsImpl::GetAddonInstallDir() {
@@ -162,28 +157,22 @@ void EmulatorSettingsImpl::SetAddonInstallDir(const std::filesystem::path& dir) 
 
 // ── Game-specific override management ────────────────────────────────
 void EmulatorSettingsImpl::ClearGameSpecificOverrides() {
-    ClearGroupOverrides(m_general);
-    ClearGroupOverrides(m_log);
-    ClearGroupOverrides(m_debug);
+    ForEachGroup(*this, [](auto& group, const char*) { ClearGroupOverrides(group); });
 }
 
 void EmulatorSettingsImpl::ResetGameSpecificValue(const std::string& key) {
-    // Walk every overrideable group until we find the matching key.
-    auto tryGroup = [&key](auto& group) {
+    bool found = false;
+    ForEachGroup(*this, [&](auto& group, const char*) {
         for (auto& item : group.GetOverrideableFields()) {
             if (key == item.key) {
                 item.reset_game_specific(&group);
-                return true;
+                found = true;
             }
         }
-        return false;
-    };
-    if (tryGroup(m_general))
+    });
+    if (found) {
         return;
-    if (tryGroup(m_log))
-        return;
-    if (tryGroup(m_debug))
-        return;
+    }
     LOG_DEBUG(Config, "ResetGameSpecificValue: key '{}' not found", key);
 }
 
@@ -194,19 +183,29 @@ bool EmulatorSettingsImpl::Save(const std::string& serial) {
             std::filesystem::create_directories(cfgDir);
             const auto path = cfgDir / (serial + ".json");
 
+            // Start from the file, as shadPS5 has more settings in it than this launcher knows.
             json j = json::object();
+            const bool exists = std::filesystem::exists(path);
+            if (exists) {
+                std::ifstream in{path};
+                j = json::parse(in, nullptr, /*allow_exceptions=*/false);
+                if (!j.is_object()) {
+                    LOG_WARNING(Config, "Replacing unreadable game config: {}", path.string());
+                    j = json::object();
+                }
+            }
 
-            json generalObj = json::object();
-            SaveGroupGameSpecific(m_general, generalObj);
-            j["General"] = generalObj;
+            ForEachGroup(*this, [&j](const auto& group, const char* section) {
+                SaveGroupGameSpecific(group, j, section);
+            });
 
-            json logObj = json::object();
-            SaveGroupGameSpecific(m_log, logObj);
-            j["Log"] = logObj;
-
-            json debugObj = json::object();
-            SaveGroupGameSpecific(m_debug, debugObj);
-            j["Debug"] = debugObj;
+            // The game has only the global settings.
+            if (j.empty()) {
+                if (exists) {
+                    std::filesystem::remove(path);
+                }
+                return true;
+            }
 
             std::ofstream out(path);
             if (!out) {
@@ -224,9 +223,8 @@ bool EmulatorSettingsImpl::Save(const std::string& serial) {
             SetConfigVersion(Common::g_scm_rev);
 
             json j;
-            j["General"] = m_general;
-            j["Log"] = m_log;
-            j["Debug"] = m_debug;
+            ForEachGroup(*this,
+                         [&j](const auto& group, const char* section) { j[section] = group; });
 
             // Read the existing file so we can preserve keys unknown to this build
             json existing = json::object();
@@ -273,17 +271,29 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
                 json gj;
                 in >> gj;
 
-                auto mergeGroup = [&gj](auto& group, const char* section) {
-                    if (!gj.contains(section))
+                // One setting at a time, so that one with a wrong value doesn't lose the others.
+                ForEachGroup(*this, [&gj](auto& group, const char* section) {
+                    const auto values = gj.find(section);
+                    if (values == gj.end() || !values->is_object()) {
                         return;
+                    }
                     json current = group;
-                    current.update(gj.at(section));
-                    group = current.get<std::remove_reference_t<decltype(group)>>();
-                };
-
-                mergeGroup(m_general, "General");
-                mergeGroup(m_log, "Log");
-                mergeGroup(m_debug, "Debug");
+                    for (const auto& [key, value] : values->items()) {
+                        const auto setting = current.find(key);
+                        if (setting == current.end()) {
+                            continue;
+                        }
+                        const json previous = std::exchange(*setting, value);
+                        try {
+                            group = current.get<std::remove_reference_t<decltype(group)>>();
+                        } catch (const json::exception& e) {
+                            LOG_WARNING(Config, "Ignoring {}.{} in config.json: {}", section, key,
+                                        e.what());
+                            *setting = previous;
+                        }
+                    }
+                });
+                ApplySysFwDir();
             } else {
                 // No config.json yet: start from defaults and write them out.
                 SetDefaultValues();
@@ -292,7 +302,6 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
             if (GetConfigVersion() != Common::g_scm_rev) {
                 Save();
             }
-            m_loaded = true;
             return true;
         } else {
             // ── Per-game override file ─────────────────────────────────
@@ -320,12 +329,11 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
             // game_specific_value (see make_override in the header).
             // ConfigMode::Default will then resolve them at getter call
             // time without ever touching the base values.
-            if (gj.contains("General"))
-                ApplyGroupOverrides(m_general, gj.at("General"), changed);
-            if (gj.contains("Log"))
-                ApplyGroupOverrides(m_log, gj.at("Log"), changed);
-            if (gj.contains("Debug"))
-                ApplyGroupOverrides(m_debug, gj.at("Debug"), changed);
+            ForEachGroup(*this, [&](auto& group, const char* section) {
+                if (gj.contains(section)) {
+                    ApplyGroupOverrides(group, gj.at(section), changed);
+                }
+            });
 
             PrintChangedSummary(changed);
             EmulatorState::GetInstance()->SetGameSpecifigConfigUsed(true);
@@ -338,19 +346,29 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
 }
 
 void EmulatorSettingsImpl::SetDefaultValues() {
-    m_general = GeneralSettings{};
-    m_log = LogSettings{};
-    m_debug = DebugSettings{};
+    ForEachGroup(*this, [](auto& group, const char*) {
+        group = std::remove_reference_t<decltype(group)>{};
+    });
+    ApplySysFwDir();
 }
 
 std::vector<std::string> EmulatorSettingsImpl::GetAllOverrideableKeys() const {
     std::vector<std::string> keys;
-    auto addGroup = [&keys](const auto& fields) {
-        for (const auto& item : fields)
+    ForEachGroup(*this, [&keys](const auto& group, const char*) {
+        for (const auto& item : group.GetOverrideableFields()) {
             keys.push_back(item.key);
-    };
-    addGroup(m_general.GetOverrideableFields());
-    addGroup(m_log.GetOverrideableFields());
-    addGroup(m_debug.GetOverrideableFields());
+        }
+    });
     return keys;
+}
+
+bool EmulatorSettingsImpl::IsOverrideable(std::string_view section, std::string_view key) const {
+    bool found = false;
+    ForEachGroup(*this, [&](const auto& group, const char* group_section) {
+        if (section == group_section) {
+            found = std::ranges::any_of(group.GetOverrideableFields(),
+                                        [key](const auto& item) { return key == item.key; });
+        }
+    });
+    return found;
 }

@@ -20,9 +20,7 @@ std::mutex UserSettingsImpl::s_mutex;
 // Singleton
 UserSettingsImpl::UserSettingsImpl() = default;
 
-UserSettingsImpl::~UserSettingsImpl() {
-    Save();
-}
+UserSettingsImpl::~UserSettingsImpl() = default;
 
 std::shared_ptr<UserSettingsImpl> UserSettingsImpl::GetInstance() {
     std::lock_guard lock(s_mutex);
@@ -37,6 +35,9 @@ void UserSettingsImpl::SetInstance(std::shared_ptr<UserSettingsImpl> instance) {
 }
 
 bool UserSettingsImpl::Save() const {
+    if (!m_readable) {
+        return false;
+    }
     const auto path = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "users.json";
     try {
         json j;
@@ -58,6 +59,7 @@ bool UserSettingsImpl::Save() const {
 
 bool UserSettingsImpl::Load() {
     const auto path = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "users.json";
+    m_readable = true;
     try {
         if (!std::filesystem::exists(path)) {
             LOG_DEBUG(Config, "User settings file not found: {}", path.string());
@@ -72,36 +74,31 @@ bool UserSettingsImpl::Load() {
         std::ifstream in(path);
         if (!in) {
             LOG_ERROR(Config, "Failed to open user settings: {}", path.string());
+            m_readable = false;
+            if (m_userManager.GetUsers().user.empty()) {
+                m_userManager.GetUsers() = m_userManager.CreateDefaultUsers();
+            }
             return false;
         }
 
         json j;
         in >> j;
 
-        // Create a default Users object
-        auto default_users = m_userManager.CreateDefaultUsers();
+        // Missing fields get their defaults
+        m_userManager.GetUsers() = j.value("Users", json::object()).get<Users>();
 
-        // Convert default_users to json for merging
-        json default_json;
-        default_json["Users"] = default_users;
-
-        // Merge the loaded json with defaults (preserves existing data, adds missing fields)
-        if (j.contains("Users")) {
-            json current = default_json["Users"];
-            current.update(j["Users"]);
-            m_userManager.GetUsers() = current.get<Users>();
-        } else {
-            m_userManager.GetUsers() = default_users;
-        }
-
-        if (m_userManager.GetUsers().commit_hash != Common::g_scm_rev) {
+        const bool fixed = m_userManager.FixUserIds();
+        if (fixed || m_userManager.GetUsers().commit_hash != Common::g_scm_rev) {
             Save();
         }
+
+        m_userManager.CreateAllUserDirs();
 
         LOG_DEBUG(Config, "User settings loaded successfully");
         return true;
     } catch (const std::exception& e) {
         LOG_ERROR(Config, "Error loading user settings: {}", e.what());
+        m_readable = false;
         // Fall back to defaults
         if (m_userManager.GetUsers().user.empty()) {
             m_userManager.GetUsers() = m_userManager.CreateDefaultUsers();

@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <mutex>
+#include <string>
 
 class EmulatorState {
 public:
@@ -17,6 +18,9 @@ public:
 
     bool IsGameRunning() const;
     void SetGameRunning(bool running);
+    // The running game's ID, or empty when it's not known.
+    std::string GetRunningGameSerial() const;
+    void SetRunningGameSerial(std::string serial);
     bool IsAutoPatchesLoadEnabled() const;
     void SetAutoPatchesLoadEnabled(bool enable);
     bool IsGameSpecifigConfigUsed() const;
@@ -28,6 +32,7 @@ private:
 
     // state variables
     bool m_running = false;
+    std::string m_running_game_serial;
     bool m_load_patches_auto = true;
     bool m_game_specific_config_used = false;
 };

@@ -45,10 +45,10 @@ public:
     void reopenLeftDock();
 
 private slots:
-    void SelectionChanged(int gameIndex, QString user);
+    void SelectionChanged(int gameIndex, s32 user_id);
 
 private:
-    void PopulateTrophyWidget(QString title, QString user);
+    void PopulateTrophyWidget(QString title, s32 user_id);
     void SetTableItem(QTableWidget* parent, int row, int column, QString str);
     bool ExtractUcpTrophies(const std::filesystem::path& gamePath,
                             const std::filesystem::path& outputPath, const std::string& npCommId,

@@ -237,14 +237,5 @@ private:
     QTextEdit* ttyDisplay;
     //
     bool m_draw_compat_status_to_grid = false;
-    enum class DeleteType {
-        Game,
-        Update,
-        GameAndUpdate,
-        SaveData,
-        DLC,
-        Trophy,
-        ShaderCache,
-        MetadataCache
-    };
+    enum class DeleteType { Game, Update, GameAndUpdate, DLC, Trophy, ShaderCache, MetadataCache };
 };

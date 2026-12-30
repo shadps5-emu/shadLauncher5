@@ -5,6 +5,7 @@
 // Note: there are a few TODO here to take care
 #include <algorithm>
 #include <functional>
+#include <QDesktopServices>
 #include <QFutureWatcher>
 #include <QMenu>
 #include <QMenuBar>
@@ -12,7 +13,9 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPointer>
+#include <QPushButton>
 #include <QStatusBar>
+#include <QTimer>
 #include <QtConcurrent>
 #include <common/scm_rev.h>
 #include <common/versions.h>
@@ -24,6 +27,7 @@
 #include "core/emulator_settings.h"
 #include "core/emulator_state.h"
 #include "core/file_sys/game_backend.h"
+#include "core/user_settings.h"
 #include "game_list_exporter.h"
 #include "game_list_frame.h"
 #include "gui_settings.h"
@@ -58,6 +62,7 @@ MainWindow::MainWindow(std::shared_ptr<GUISettings> gui_settings,
     m_ipc_client->gameClosedFunc = [this]() { onGameClosed(); };
     m_ipc_client->restartEmulatorFunc = [this]() { RestartEmulator(); };
     m_ipc_client->startGameFunc = [this]() { RunGame(); };
+    connect(m_ipc_client.get(), &IpcClient::EmulatorFailed, this, &MainWindow::onEmulatorFailed);
 }
 
 MainWindow::~MainWindow() {}
@@ -222,14 +227,13 @@ void MainWindow::createConnects() {
         connect(sync_nids, &QAction::triggered, this,
                 [this] { NidCatalogSync::RunWithProgress(this); });
 
-        auto* sys_modules_info = new QAction(tr("sys_modules ELF &Info..."), this);
+        auto* sys_modules_info = new QAction(tr("sys_fw ELF &Info..."), this);
         sys_modules_info->setToolTip(
-            tr("Browse the modules in your sys_modules folder and open any of them in ELF Info."));
+            tr("Browse the modules in your sys_fw folder and open any of them in ELF Info."));
         ui->menuUtilities->insertAction(ui->actionSetup_Wizard, sys_modules_info);
         connect(sys_modules_info, &QAction::triggered, this, [this] {
-            auto* dialog =
-                new ModulePickerDialog(tr("sys_modules"), {}, m_emu_settings->GetSysModulesDir(),
-                                       /*include_sys_modules=*/true, this);
+            auto* dialog = new ModulePickerDialog(tr("sys_fw"), {}, m_emu_settings->GetSysFwDir(),
+                                                  /*include_sys_modules=*/true, this);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->show();
         });
@@ -375,7 +379,7 @@ void MainWindow::createConnects() {
             [this]() { ui->mw_searchbar->setFocus(); });
 
     connect(ui->actionManage_Users, &QAction::triggered, this, [this] {
-        UserManagerDialog user_manager(m_gui_settings, m_emu_settings, m_ipc_client,
+        UserManagerDialog user_manager(m_gui_settings, m_ipc_client,
                                        EmulatorState::GetInstance()->IsGameRunning(),
                                        RunningGameSerial(), this);
         user_manager.exec();
@@ -386,9 +390,9 @@ void MainWindow::createConnects() {
         exporter.ShowExportDialog();
     });
 
-    const auto open_settings = [this](int tabIndex) {
+    const auto open_settings = [this](SettingsDialog::Tab tab) {
         SettingsDialog* dlg =
-            new SettingsDialog(m_gui_settings, m_emu_settings, m_ipc_client, tabIndex, this);
+            new SettingsDialog(m_gui_settings, m_emu_settings, m_ipc_client, tab, this);
 
         connect(dlg, &SettingsDialog::GameFoldersChanged, this, [this]() {
             qDebug() << "Game folders changed!";
@@ -410,11 +414,21 @@ void MainWindow::createConnects() {
         dlg->open();
     };
     connect(ui->actionConfigGUI, &QAction::triggered, this,
-            [open_settings]() { open_settings(0); });
+            [open_settings]() { open_settings(SettingsDialog::Tab::Gui); });
+    connect(ui->actionConfigSystem, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::System); });
+    connect(ui->actionConfigGraphics, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Graphics); });
+    connect(ui->actionConfigAudio, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Audio); });
+    connect(ui->actionConfigInput, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Input); });
     connect(ui->actionConfigPaths, &QAction::triggered, this,
-            [open_settings]() { open_settings(1); });
+            [open_settings]() { open_settings(SettingsDialog::Tab::Paths); });
     connect(ui->actionConfigLog, &QAction::triggered, this,
-            [open_settings]() { open_settings(2); });
+            [open_settings]() { open_settings(SettingsDialog::Tab::Log); });
+    connect(ui->actionConfigDebug, &QAction::triggered, this,
+            [open_settings]() { open_settings(SettingsDialog::Tab::Debug); });
 
     connect(ui->bootGameAct, &QAction::triggered, this,
             [this] { MainWindow::StartGameWithArgs({}); });
@@ -422,7 +436,8 @@ void MainWindow::createConnects() {
     connect(ui->sysRebootAct, &QAction::triggered, this, &MainWindow::RestartGame);
     connect(ui->sysStopAct, &QAction::triggered, this, &MainWindow::StopGame);
 
-    connect(ui->toolbar_config, &QAction::triggered, this, [=]() { open_settings(0); });
+    connect(ui->toolbar_config, &QAction::triggered, this,
+            [=]() { open_settings(SettingsDialog::Tab::Gui); });
 
     // The action and its icon were already declared in main_window.ui; it had
     // simply never been put on the toolbar or connected to anything. Same
@@ -943,13 +958,18 @@ std::string MainWindow::RunningGameSerial() const {
 
 void MainWindow::RunGame() {
     auto info = last_game_info;
+    if (!info) {
+        // StartEmulatorExecutable has sent the patches and the start itself.
+        return;
+    }
     auto appVersion = info->info.app_ver;
     auto gameSerial = info->info.serial;
+    EmulatorState::GetInstance()->SetRunningGameSerial(gameSerial);
     auto patches = MemoryPatcher::readPatches(gameSerial, appVersion);
     for (auto patch : patches) {
         m_ipc_client->sendMemoryPatches(patch.modName, patch.address, patch.value, patch.target,
-                                        patch.size, patch.maskOffset, patch.littleEndian,
-                                        patch.mask, patch.maskOffset);
+                                        patch.size, false, patch.littleEndian, patch.mask,
+                                        patch.maskOffset);
     }
 
     m_ipc_client->startGame();
@@ -959,13 +979,47 @@ void MainWindow::onGameClosed() {
     EmulatorState::GetInstance()->SetGameRunning(false);
     is_paused = false;
 
-    // shadPS4 writes the session's play time to play_time.txt right before
+    // shadPS5 may have changed the users.
+    UserSettings.Load();
+
+    // shadPS5 writes the session's play time to play_time.txt right before
     // exiting; do a lightweight (no disk rescan) refresh so Last
     // Played/Time Played pick it up immediately instead of waiting for the
     // next manual refresh.
     if (m_game_list_frame) {
         m_game_list_frame->Refresh(false);
+    } else {
+        // Started for this game from the command line, so there's no window to go back to. An
+        // error's window ends the launcher when it's closed.
+        QTimer::singleShot(0, this, [] {
+            if (!EmulatorState::GetInstance()->IsGameRunning() &&
+                QApplication::activeModalWidget() == nullptr) {
+                QApplication::quit();
+            }
+        });
     }
+}
+
+void MainWindow::onEmulatorFailed(const QString& reason) {
+    auto* message =
+        new QMessageBox(QMessageBox::Critical, tr("Emulator Error"),
+                        tr("The game ended because of an error."), QMessageBox::Close, this);
+    // The reason can have a file's name in it.
+    message->setTextFormat(Qt::PlainText);
+    if (last_game_info) {
+        message->setText(tr("%1 ended because of an error.")
+                             .arg(QString::fromStdString(last_game_info->info.name)));
+    }
+    message->setInformativeText(reason);
+    auto* open_logs = message->addButton(tr("Open Log Folder"), QMessageBox::ActionRole);
+    connect(open_logs, &QPushButton::clicked, this, [] {
+        QString path;
+        Common::FS::PathToQString(path, Common::FS::GetUserPath(Common::FS::PathType::LogDir));
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    });
+    message->setDefaultButton(QMessageBox::Close);
+    message->setAttribute(Qt::WA_DeleteOnClose);
+    message->open();
 }
 
 void MainWindow::RestartEmulator() {
@@ -1131,11 +1185,12 @@ void MainWindow::StartEmulatorExecutable(QString emulatorArg, QString gameArg,
         Core::FileSys::IsGameArchiveFile(gamePath) ? gamePath : gamePath.parent_path());
     auto appVersion = game.app_ver;
     auto gameSerial = game.serial;
+    EmulatorState::GetInstance()->SetRunningGameSerial(gameSerial);
     auto patches = MemoryPatcher::readPatches(gameSerial, appVersion);
     for (auto patch : patches) {
         m_ipc_client->sendMemoryPatches(patch.modName, patch.address, patch.value, patch.target,
-                                        patch.size, patch.maskOffset, patch.littleEndian,
-                                        patch.mask, patch.maskOffset);
+                                        patch.size, false, patch.littleEndian, patch.mask,
+                                        patch.maskOffset);
     }
 
     m_ipc_client->startGame();

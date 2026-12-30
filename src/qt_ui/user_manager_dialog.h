@@ -4,94 +4,78 @@
 
 #pragma once
 
-#include <map>
+#include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <QDialog>
-#include <QTableWidget>
 #include <core/user_manager.h>
 
 class GUISettings;
-class EmulatorSettingsImpl;
 class IpcClient;
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPushButton;
+class QTabWidget;
 
+// Users on the left, the selected user's settings in tabs on the right. Changes apply at once.
 class UserManagerDialog : public QDialog {
     Q_OBJECT
 
 public:
     UserManagerDialog(std::shared_ptr<GUISettings> gui_settings,
-                      std::shared_ptr<EmulatorSettingsImpl> emulator_settings,
                       std::shared_ptr<IpcClient> ipc_client, bool is_game_running,
                       std::string running_serial, QWidget* parent = nullptr);
 
-private Q_SLOTS:
-    void OnUserCreate();
-    void OnUserRemove();
-    void OnUserRename();
-    void OnUserSetDefault();
-    void OnUserSetColor();
-    void OnUserSetControllerPort();
-    void OnUserAssignDevice();
-    void OnUserClearPinnedDevice();
-    void OnSort(int logicalIndex);
+    void done(int result) override;
 
 private:
-    QColor GetQColorFromIndex(int index) {
-        switch (index) {
-        case 1:
-            return Qt::blue;
-        case 2:
-            return Qt::red;
-        case 3:
-            return Qt::green;
-        case 4:
-            return Qt::magenta;
-        default:
-            return Qt::gray;
-        }
-    }
-    QString GetColorName(int index) {
-        switch (index) {
-        case 1:
-            return "Blue";
-        case 2:
-            return "Red";
-        case 3:
-            return "Green";
-        case 4:
-            return "Pink";
-        default:
-            return "Unknown";
-        }
-    }
-    static QString DescribePinnedDevice(const User& user);
-    void UpdateTable(bool mark_only = false);
-    u32 GetUserKey() const;
-    void ShowContextMenu(const QPoint& pos);
-    void closeEvent(QCloseEvent* event) override;
+    QWidget* CreateGeneralTab();
+    QWidget* CreateControllerTab();
+    QWidget* CreateAccessibilityTab();
 
-    QTableWidget* m_table = nullptr;
+    void ReloadList(s32 select_id);
+    void ShowUser();
+    s32 SelectedUserId() const;
+    // Reloads users.json, applies the change to the selected user and saves.
+    void EditUser(const std::function<void(User&)>& change);
+
+    void OnUserCreate();
+    void OnUserRemove();
+    void OnUserSetDefault();
+    void OnPortChosen(int index);
+    void OnUserAssignDevice();
+    void OnUserClearPinnedDevice();
+
+    static QString DescribePinnedDevice(const User& user);
+    void ReloadRunningGame();
+    void NoteAppliesNextLaunch();
+
     std::shared_ptr<GUISettings> m_gui_settings;
-    std::shared_ptr<EmulatorSettingsImpl> m_emu_settings;
     std::shared_ptr<IpcClient> m_ipc_client;
     bool m_game_running = false;
     std::string m_running_serial;
 
-    void ReloadUsers();
-    void ReloadRunningGame();
-    void NoteAppliesNextLaunch();
-    int m_active_user;
+    QListWidget* m_list = nullptr;
+    QTabWidget* m_tabs = nullptr;
+    QPushButton* m_remove = nullptr;
 
-    QPushButton* push_create_user;
-    QPushButton* push_remove_user;
-    QPushButton* push_rename_user;
-    QPushButton* push_set_default;
-    QPushButton* push_set_color;
-    QPushButton* push_set_controller;
-    QPushButton* push_assign_device;
-    QPushButton* push_clear_device;
-    QPushButton* push_close;
+    // General
+    QLineEdit* m_name = nullptr;
+    QLabel* m_id = nullptr;
+    QComboBox* m_color = nullptr;
+    QPushButton* m_set_default = nullptr;
 
-    int m_sort_column = 1;
-    bool m_sort_ascending = true;
+    // Controller
+    QComboBox* m_port = nullptr;
+    QLabel* m_device = nullptr;
+    QPushButton* m_clear_device = nullptr;
+
+    // Accessibility
+    QComboBox* m_vibration = nullptr;
+    QComboBox* m_trigger = nullptr;
+    std::array<QCheckBox*, 4> m_toggles{};
 };

@@ -38,7 +38,7 @@ ModulePickerDialog::ModulePickerDialog(const QString& title, std::filesystem::pa
                                        bool include_sys_modules, QWidget* parent)
     : QDialog(parent), m_title(title), m_gameRoot(std::move(game_root)),
       m_sysDir(std::move(sys_modules_dir)) {
-    setWindowTitle(m_gameRoot.empty() ? tr("sys_modules - ELF Info")
+    setWindowTitle(m_gameRoot.empty() ? tr("sys_fw - ELF Info")
                                       : tr("Choose a Module - %1").arg(title));
     resize(760, 560);
 
@@ -48,7 +48,7 @@ ModulePickerDialog::ModulePickerDialog(const QString& title, std::filesystem::pa
     m_filter = new QLineEdit(this);
     m_filter->setPlaceholderText(tr("Filter by file name or folder..."));
     m_filter->setClearButtonEnabled(true);
-    m_includeSys = new QCheckBox(tr("Show sys_modules"), this);
+    m_includeSys = new QCheckBox(tr("Show sys_fw"), this);
     m_includeSys->setToolTip(PathString(m_sysDir));
     m_includeSys->setChecked(include_sys_modules || m_gameRoot.empty());
     m_includeSys->setEnabled(!m_gameRoot.empty());
@@ -123,8 +123,8 @@ void ModulePickerDialog::startListing() {
                 std::error_code ec;
                 for (const auto& f : Core::Analysis::FindSysModuleFiles(sys)) {
                     const std::string rel = std::filesystem::relative(f, sys, ec).generic_string();
-                    out.push_back({QStringLiteral("sys_modules/") + QString::fromStdString(rel),
-                                   true, rel, f});
+                    out.push_back(
+                        {QStringLiteral("sys_fw/") + QString::fromStdString(rel), true, rel, f});
                 }
             }
             return out;
@@ -142,7 +142,7 @@ void ModulePickerDialog::populate() {
         file->setData(kEntryRole, row);
         m_table->setItem(row, ColFile, file);
         m_table->setItem(row, ColLocation,
-                         new QTableWidgetItem(e.from_sys_modules ? tr("sys_modules") : tr("Game")));
+                         new QTableWidgetItem(e.from_sys_modules ? tr("sys_fw") : tr("Game")));
     }
     QStringList parts;
     if (!m_gameRoot.empty()) {
@@ -150,7 +150,7 @@ void ModulePickerDialog::populate() {
     }
     if (m_includeSys->isChecked()) {
         parts << (sys == 0 ? tr("no modules found in %1").arg(PathString(m_sysDir))
-                           : tr("%n sys_modules file(s)", nullptr, static_cast<int>(sys)));
+                           : tr("%n sys_fw file(s)", nullptr, static_cast<int>(sys)));
     }
     m_status->setText(parts.join(QStringLiteral(", ")));
     applyFilter();

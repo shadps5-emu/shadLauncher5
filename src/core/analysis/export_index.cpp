@@ -39,19 +39,22 @@ bool IsSysModuleFile(const std::filesystem::path& p) {
            std::equal(magic, magic + 4, kSelf2);
 }
 
+// Only in system and system_ex: the root folder has the users' files too.
 std::vector<std::filesystem::path> ListSysModuleFiles(const std::filesystem::path& dir) {
     std::vector<std::filesystem::path> out;
-    std::error_code ec;
-    auto it = std::filesystem::recursive_directory_iterator(
-        dir, std::filesystem::directory_options::skip_permission_denied, ec);
-    for (; !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-        if (it.depth() > 4) {
-            it.disable_recursion_pending();
-            continue;
-        }
-        std::error_code type_ec;
-        if (it->is_regular_file(type_ec) && IsSysModuleFile(it->path())) {
-            out.push_back(it->path());
+    for (const char* name : {"system", "system_ex"}) {
+        std::error_code ec;
+        auto it = std::filesystem::recursive_directory_iterator(
+            dir / name, std::filesystem::directory_options::skip_permission_denied, ec);
+        for (; !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+            if (it.depth() > 4) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            std::error_code type_ec;
+            if (it->is_regular_file(type_ec) && IsSysModuleFile(it->path())) {
+                out.push_back(it->path());
+            }
         }
     }
     std::sort(out.begin(), out.end());
@@ -197,7 +200,7 @@ std::shared_ptr<const ExportIndex> GetSysModulesExportIndex(const std::filesyste
             progress.on_step(rel, i, files.size());
         }
         ExportSource src;
-        src.display_path = "sys_modules/" + rel;
+        src.display_path = "sys_fw/" + rel;
         src.rel_path = rel;
         src.host_path = files[i];
         src.from_sys_modules = true;

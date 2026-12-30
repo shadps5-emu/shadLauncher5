@@ -5,7 +5,9 @@
 #include <atomic>
 #include <memory>
 
+#include <QApplication>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFutureWatcher>
 #include <QHBoxLayout>
@@ -116,6 +118,12 @@ void PupViewerDialog::SetupUi() {
     auto* extract_all = new QPushButton(tr("Extract All..."), this);
     connect(extract_selected, &QPushButton::clicked, this, &PupViewerDialog::OnExtractSelected);
     connect(extract_all, &QPushButton::clicked, this, &PupViewerDialog::OnExtractAll);
+    auto* install_modules = new QPushButton(tr("Install System Modules..."), this);
+    install_modules->setToolTip(tr("Copy the system modules that shadPS5 can load to the system "
+                                   "firmware folder."));
+    install_modules->setEnabled(m_pup != nullptr);
+    connect(install_modules, &QPushButton::clicked, this, &PupViewerDialog::OnInstallModules);
+    button_row->addWidget(install_modules);
     button_row->addWidget(extract_selected);
     button_row->addWidget(extract_all);
     layout->addLayout(button_row);
@@ -334,14 +342,89 @@ void PupViewerDialog::OnExtractAll() {
     RunExtraction({}, Common::FS::PathFromQString(output_path_str));
 }
 
+void PupViewerDialog::OnInstallModules() {
+    const QString title = tr("Install System Modules");
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    auto modules = PS5Pup::FindSystemModules(*m_pup);
+    QApplication::restoreOverrideCursor();
+    if (modules.empty()) {
+        QMessageBox::information(this, title, tr("This update has no system modules."));
+        return;
+    }
+    const size_t skipped =
+        std::erase_if(modules, [](const auto& module) { return !module.is_loadable; });
+    if (modules.empty()) {
+        QMessageBox::information(
+            this, title,
+            tr("The %1 system modules in this update are still encrypted, so shadPS5 can't load "
+               "them. Nothing was installed.\n\nOnly the update itself is decrypted. The modules "
+               "have to be decrypted too.")
+                .arg(skipped));
+        return;
+    }
+
+    const auto& root = Common::FS::GetUserPath(Common::FS::PathType::Ps5Dir);
+    const auto is_there = [&root](const PS5Pup::SystemModule& module) {
+        std::error_code ec;
+        return std::filesystem::exists(
+            root / Common::FS::PathFromQString(QString::fromStdString(module.target)), ec);
+    };
+    const auto existing = std::ranges::count_if(modules, is_there);
+
+    QString root_name;
+    Common::FS::PathToQString(root_name, root);
+    QString text = tr("Install %1 system modules to this folder?\n%2")
+                       .arg(QString::number(modules.size()), QDir::toNativeSeparators(root_name));
+    if (skipped > 0) {
+        text += "\n\n" + tr("%1 more are encrypted and will be left out.").arg(skipped);
+    }
+    QMessageBox question(QMessageBox::Question, title, text, QMessageBox::Cancel, this);
+    question.setTextFormat(Qt::PlainText);
+    QPushButton* replace = nullptr;
+    QPushButton* install = nullptr;
+    if (existing > 0) {
+        question.setInformativeText(tr("%1 of them are there already.").arg(existing));
+        replace = question.addButton(tr("Replace Them"), QMessageBox::DestructiveRole);
+        if (static_cast<size_t>(existing) < modules.size()) {
+            install = question.addButton(tr("Keep Them"), QMessageBox::AcceptRole);
+        }
+    } else {
+        install = question.addButton(tr("Install"), QMessageBox::AcceptRole);
+    }
+    question.setDefaultButton(install);
+    question.exec();
+    if (question.clickedButton() == nullptr ||
+        (question.clickedButton() != replace && question.clickedButton() != install)) {
+        return;
+    }
+    if (question.clickedButton() == install) {
+        std::erase_if(modules, is_there);
+    }
+
+    const QString finished = tr("System modules installed: %1").arg(modules.size());
+    // The modules point into the update.
+    RunTask(title, tr("Installing the system modules..."), finished,
+            [pup = m_pup, modules = std::move(modules), root](const auto& progress_cb,
+                                                              std::string* error_message) {
+                return PS5Pup::InstallModules(modules, root, progress_cb, error_message);
+            });
+}
+
 void PupViewerDialog::RunExtraction(const std::vector<std::string>& rel_paths,
                                     const std::filesystem::path& output_dir) {
-    const bool extract_all = rel_paths.empty();
+    RunTask(
+        tr("Extract from PUP"),
+        rel_paths.empty() ? tr("Extracting all files...") : tr("Extracting selected files..."),
+        tr("Extraction finished."),
+        [pup = m_pup, output_dir, rel_paths](const auto& progress_cb, std::string* error_message) {
+            return PS5Pup::Extract(*pup, output_dir, rel_paths, progress_cb, error_message);
+        });
+}
 
-    auto* progress = new ProgressDialog(tr("Extract from PUP"),
-                                        extract_all ? tr("Extracting all files...")
-                                                    : tr("Extracting selected files..."),
-                                        tr("Cancel"), 0, 1000, /*delete_on_close=*/true, this);
+void PupViewerDialog::RunTask(const QString& title, const QString& label, const QString& finished,
+                              Task task) {
+    auto* progress = new ProgressDialog(title, label, tr("Cancel"), 0, 1000,
+                                        /*delete_on_close=*/true, this);
     progress->SetValue(0);
     progress->show();
 
@@ -356,58 +439,58 @@ void PupViewerDialog::RunExtraction(const std::vector<std::string>& rel_paths,
     QPointer<ProgressDialog> progress_guard(progress);
     auto* watcher = new QFutureWatcher<ExtractResult>(this);
 
-    connect(
-        watcher, &QFutureWatcher<ExtractResult>::finished, this, [this, watcher, progress_guard]() {
-            const ExtractResult result = watcher->result();
-            watcher->deleteLater();
+    connect(watcher, &QFutureWatcher<ExtractResult>::finished, this,
+            [this, watcher, progress_guard, title, finished]() {
+                const ExtractResult result = watcher->result();
+                watcher->deleteLater();
 
-            if (progress_guard) {
-                progress_guard->close();
-            }
-
-            if (!result.success) {
-                if (result.error_message != "Canceled") {
-                    QMessageBox::critical(this, tr("Extract from PUP"),
-                                          tr("Failed to extract files:\n%1")
-                                              .arg(QString::fromStdString(result.error_message)));
+                if (progress_guard) {
+                    progress_guard->close();
                 }
-                return;
-            }
 
-            QMessageBox::information(this, tr("Extract from PUP"), tr("Extraction finished."));
+                if (!result.success) {
+                    if (result.error_message != "Canceled") {
+                        QMessageBox::critical(
+                            this, title,
+                            tr("Failed to extract files:\n%1")
+                                .arg(QString::fromStdString(result.error_message)));
+                    }
+                    return;
+                }
+
+                QMessageBox::information(this, title, finished);
+            });
+
+    auto future =
+        QtConcurrent::run([task = std::move(task), cancel_flag, progress_guard]() -> ExtractResult {
+            std::string error_message;
+            int last_percent = -1;
+            std::string last_file;
+            const auto progress_cb = [cancel_flag, progress_guard, &last_percent,
+                                      &last_file](const PS5Pup::ExtractProgress& p) {
+                const int percent =
+                    p.bytes_total > 0 ? static_cast<int>((p.bytes_done * 1000) / p.bytes_total) : 0;
+                if (progress_guard && (percent != last_percent || p.current_file != last_file)) {
+                    last_percent = percent;
+                    last_file = p.current_file;
+                    QMetaObject::invokeMethod(
+                        progress_guard.data(),
+                        [progress_guard, percent, file = p.current_file]() {
+                            if (!progress_guard) {
+                                return;
+                            }
+                            progress_guard->SetValue(percent);
+                            progress_guard->setLabelText(
+                                QObject::tr("Extracting: %1").arg(QString::fromStdString(file)));
+                        },
+                        Qt::QueuedConnection);
+                }
+                return !cancel_flag->load();
+            };
+
+            const bool ok = task(progress_cb, &error_message);
+            return ExtractResult{ok, ok ? std::string() : error_message};
         });
-
-    auto pup = m_pup;
-    auto future = QtConcurrent::run([pup, output_dir, rel_paths, cancel_flag,
-                                     progress_guard]() -> ExtractResult {
-        std::string error_message;
-        int last_percent = -1;
-        std::string last_file;
-        const auto progress_cb = [cancel_flag, progress_guard, &last_percent,
-                                  &last_file](const PS5Pup::ExtractProgress& p) {
-            const int percent =
-                p.bytes_total > 0 ? static_cast<int>((p.bytes_done * 1000) / p.bytes_total) : 0;
-            if (progress_guard && (percent != last_percent || p.current_file != last_file)) {
-                last_percent = percent;
-                last_file = p.current_file;
-                QMetaObject::invokeMethod(
-                    progress_guard.data(),
-                    [progress_guard, percent, file = p.current_file]() {
-                        if (!progress_guard) {
-                            return;
-                        }
-                        progress_guard->SetValue(percent);
-                        progress_guard->setLabelText(
-                            QObject::tr("Extracting: %1").arg(QString::fromStdString(file)));
-                    },
-                    Qt::QueuedConnection);
-            }
-            return !cancel_flag->load();
-        };
-
-        const bool ok = PS5Pup::Extract(*pup, output_dir, rel_paths, progress_cb, &error_message);
-        return ExtractResult{ok, ok ? std::string() : error_message};
-    });
 
     watcher->setFuture(future);
 }

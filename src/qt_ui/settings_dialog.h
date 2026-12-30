@@ -23,9 +23,12 @@ class SettingsDialog;
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
+    // The pages, in their order in settings_dialog.ui.
+    enum class Tab { Gui, System, Graphics, Audio, Input, Paths, Log, Debug };
+
     explicit SettingsDialog(std::shared_ptr<GUISettings> gui_settings,
                             std::shared_ptr<EmulatorSettingsImpl> emu_settings,
-                            std::shared_ptr<IpcClient> ipc_client, int tab_index = 0,
+                            std::shared_ptr<IpcClient> ipc_client, Tab tab = Tab::Gui,
                             QWidget* parent = nullptr, const GameInfo* game = nullptr,
                             bool customFromGlobal = false);
     ~SettingsDialog();
@@ -38,7 +41,7 @@ signals:
     void ThemeChanged();
 
 private:
-    int m_tab_index = 0;
+    Tab m_tab = Tab::Gui;
     std::unique_ptr<Ui::SettingsDialog> ui;
     std::shared_ptr<GUISettings> m_gui_settings;
     std::shared_ptr<IpcClient> m_ipc_client;
@@ -59,6 +62,8 @@ private:
     QHash<QObject*, QString> m_descriptions;
 
     void SubscribeHelpText(QObject* object, const QString& text);
+    // Also for the label that the widget has in its form.
+    void SubscribeRowHelpText(QWidget* widget, const QString& text);
     bool eventFilter(QObject* object, QEvent* event) override;
     void PathTabConnections();
     void OtherConnections();
