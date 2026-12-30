@@ -557,10 +557,7 @@ std::vector<std::string> BindingsConfig::Validate() const {
         const std::string tag = "\"" + flat.output + "\" #" + std::to_string(index++);
         const auto& binding = flat.binding;
 
-        if (std::ranges::find(kTouchpadSwipeOutputNames, flat.output) !=
-            kTouchpadSwipeOutputNames.end()) {
-            warnings.push_back(tag + ": shadPS5 doesn't do anything with touchpad swipes yet.");
-        } else if (!IsKnownPadControlOutput(flat.output)) {
+        if (!IsKnownPadControlOutput(flat.output)) {
             warnings.push_back(tag + ": not a pad control this build recognizes.");
         }
 

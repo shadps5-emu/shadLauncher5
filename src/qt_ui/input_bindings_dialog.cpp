@@ -265,6 +265,9 @@ void PortBindingsPage::PopulateOutputList() {
     for (const auto& n : Core::Input::kTouchpadOutputNames) {
         AddOutputRow(m_output_list, n);
     }
+    for (const auto& n : Core::Input::kTouchpadSwipeOutputNames) {
+        AddOutputRow(m_output_list, n);
+    }
     AddSectionHeader(m_output_list, QObject::tr("Axes (digital edges, plus L2/R2)"));
     for (const auto& n : Core::Input::kAxisEdgeOutputNames) {
         AddOutputRow(m_output_list, n);

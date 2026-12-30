@@ -197,8 +197,7 @@ inline constexpr std::array<std::string_view, 3> kTouchpadOutputNames{{
     "touchpad_center",
     "touchpad_right",
 }};
-// shadPS5 has these names too, but doesn't do anything with them yet. They're not offered until
-// then.
+// A press moves a finger across the touchpad once, without pressing it.
 inline constexpr std::array<std::string_view, 4> kTouchpadSwipeOutputNames{{
     "touchpad_swipe_up",
     "touchpad_swipe_down",
@@ -262,6 +261,10 @@ inline constexpr std::array<std::string_view, 2> kPadInputOnlyNamesTail{{
             return true;
     }
     for (const auto& n : kTouchpadOutputNames) {
+        if (n == name)
+            return true;
+    }
+    for (const auto& n : kTouchpadSwipeOutputNames) {
         if (n == name)
             return true;
     }
