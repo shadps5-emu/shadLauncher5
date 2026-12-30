@@ -4,6 +4,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,8 +39,13 @@ private:
     void OnSelectNone();
     void OnExtractSelected();
     void OnExtractAll();
+    void OnInstallModules();
     void RunExtraction(const std::vector<std::string>& rel_paths,
                        const std::filesystem::path& output_dir);
+    // Writes the files in another thread, with a progress dialog.
+    using Task = std::function<bool(const std::function<bool(const PS5Pup::ExtractProgress&)>&,
+                                    std::string* error_message)>;
+    void RunTask(const QString& title, const QString& label, const QString& finished, Task task);
 
     std::filesystem::path m_pup_path;
     std::shared_ptr<const PS5Pup::Pup> m_pup;

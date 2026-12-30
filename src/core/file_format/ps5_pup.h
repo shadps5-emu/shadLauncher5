@@ -68,4 +68,18 @@ bool Extract(const Pup& pup, const std::filesystem::path& output_dir,
              const std::function<bool(const ExtractProgress&)>& progress_cb,
              std::string* error_message);
 
+// A module of the update's system images that shadPS5 looks for.
+struct SystemModule {
+    std::string target; // its path in the PS5's root folder, such as system/common/lib/libc.sprx
+    const Node* node = nullptr;
+    bool is_loadable = false; // false when it's encrypted or compressed, or isn't a module
+};
+
+[[nodiscard]] std::vector<SystemModule> FindSystemModules(const Pup& pup);
+
+// Writes the modules to their places in the PS5's root folder. Those that are there are replaced.
+bool InstallModules(const std::vector<SystemModule>& modules, const std::filesystem::path& ps5_root,
+                    const std::function<bool(const ExtractProgress&)>& progress_cb,
+                    std::string* error_message);
+
 } // namespace PS5Pup

@@ -777,6 +777,75 @@ const Node* Pup::Find(std::string_view rel_path) const {
     return node;
 }
 
+// Writes the files, each with its path in the folder.
+static bool WriteFiles(const std::vector<std::pair<std::string, const Node*>>& files,
+                       const std::filesystem::path& output_dir,
+                       const std::function<bool(const ExtractProgress&)>& progress_cb,
+                       std::string* error_message) {
+    auto fail = [&](std::string why) {
+        if (error_message != nullptr) {
+            *error_message = std::move(why);
+        }
+        return false;
+    };
+
+    ExtractProgress progress;
+    for (const auto& [rel, node] : files) {
+        progress.bytes_total += node->size;
+    }
+
+    std::vector<u8> buffer(kCopyChunk);
+    for (const auto& [rel, node] : files) {
+        progress.current_file = rel;
+        if (progress_cb && !progress_cb(progress)) {
+            return fail("Canceled");
+        }
+        const std::filesystem::path target = output_dir / PathFromUtf8(rel);
+        // Beside it first, so that a copy that fails doesn't leave half a file, or lose an old one.
+        std::filesystem::path temporary = target;
+        temporary += ".part";
+        std::error_code ec;
+        std::filesystem::create_directories(target.parent_path(), ec);
+        if (ec) {
+            return fail(fmt::format("Could not create {}: {}", target.parent_path().string(),
+                                    ec.message()));
+        }
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return fail(fmt::format("Could not write {}.", target.string()));
+        }
+        const auto fail_file = [&](std::string why) {
+            out.close();
+            std::filesystem::remove(temporary, ec);
+            return fail(std::move(why));
+        };
+        for (u64 done = 0; done < node->size;) {
+            const u64 n = std::min<u64>(buffer.size(), node->size - done);
+            if (!node->data->Read(done, buffer.data(), n)) {
+                return fail_file(fmt::format("Could not read {} from the PUP.", rel));
+            }
+            if (!out.write(reinterpret_cast<const char*>(buffer.data()),
+                           static_cast<std::streamsize>(n))) {
+                return fail_file(fmt::format("Could not write {}.", target.string()));
+            }
+            done += n;
+            progress.bytes_done += n;
+            if (progress_cb && !progress_cb(progress)) {
+                return fail_file("Canceled");
+            }
+        }
+        out.close();
+        if (out.fail()) {
+            return fail_file(fmt::format("Could not write {}.", target.string()));
+        }
+        std::filesystem::rename(temporary, target, ec);
+        if (ec) {
+            return fail_file(fmt::format("Could not write {}: {}", target.string(), ec.message()));
+        }
+    }
+    return true;
+}
+
 bool Extract(const Pup& pup, const std::filesystem::path& output_dir,
              const std::vector<std::string>& rel_paths,
              const std::function<bool(const ExtractProgress&)>& progress_cb,
@@ -800,45 +869,80 @@ bool Extract(const Pup& pup, const std::filesystem::path& output_dir,
         CollectFiles(*node, rel, files);
     }
 
-    ExtractProgress progress;
-    for (const auto& [rel, node] : files) {
-        progress.bytes_total += node->size;
-    }
+    return WriteFiles(files, output_dir, progress_cb, error_message);
+}
 
-    std::vector<u8> buffer(kCopyChunk);
-    for (const auto& [rel, node] : files) {
-        progress.current_file = rel;
-        if (progress_cb && !progress_cb(progress)) {
-            return fail("Canceled");
-        }
-        const std::filesystem::path target = output_dir / PathFromUtf8(rel);
-        std::error_code ec;
-        std::filesystem::create_directories(target.parent_path(), ec);
-        if (ec) {
-            return fail(fmt::format("Could not create {}: {}", target.parent_path().string(),
-                                    ec.message()));
-        }
-        std::ofstream out(target, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            return fail(fmt::format("Could not write {}.", target.string()));
-        }
-        for (u64 done = 0; done < node->size;) {
-            const u64 n = std::min<u64>(buffer.size(), node->size - done);
-            if (!node->data->Read(done, buffer.data(), n)) {
-                return fail(fmt::format("Could not read {} from the PUP.", rel));
-            }
-            if (!out.write(reinterpret_cast<const char*>(buffer.data()),
-                           static_cast<std::streamsize>(n))) {
-                return fail(fmt::format("Could not write {}.", target.string()));
-            }
-            done += n;
-            progress.bytes_done += n;
-            if (progress_cb && !progress_cb(progress)) {
-                return fail("Canceled");
-            }
+// Whether shadPS5 can load it: it can't read SELF segments that are encrypted or compressed.
+static bool IsLoadable(const Source& data) {
+    constexpr std::string_view elf_magic = "\x7F"
+                                           "ELF";
+    constexpr u64 self_header_size = 0x20;
+    constexpr u64 segment_size = 0x20;
+    constexpr u64 flag_encrypted = 0x2;
+    constexpr u64 flag_compressed = 0x8;
+    constexpr u64 flag_blocked = 0x800;
+
+    std::array<u8, self_header_size> header{};
+    if (!data.Read(0, header.data(), std::min<u64>(header.size(), data.Size()))) {
+        return false;
+    }
+    const std::string_view text(reinterpret_cast<const char*>(header.data()), header.size());
+    if (text.starts_with(elf_magic)) {
+        return true;
+    }
+    if (!text.starts_with("\x54\x14\xF5\xEE") && !text.starts_with("\x4F\x15\x3D\x1D")) {
+        return false;
+    }
+    std::vector<u8> segments(Get<u16>(header.data() + 0x18) * segment_size);
+    if (segments.empty() || !data.Read(self_header_size, segments.data(), segments.size())) {
+        return false;
+    }
+    for (size_t at = 0; at < segments.size(); at += segment_size) {
+        const u64 flags = Get<u64>(segments.data() + at);
+        if ((flags & flag_blocked) != 0 && (flags & (flag_encrypted | flag_compressed)) != 0) {
+            return false;
         }
     }
     return true;
+}
+
+std::vector<SystemModule> FindSystemModules(const Pup& pup) {
+    struct Folder {
+        const char* image; // as EntryName has it
+        const char* path;  // in the image
+        const char* target;
+    };
+    constexpr std::array<Folder, 4> folders{{
+        {"ssd0.system_b", "common/lib", "system/common/lib"},
+        {"ssd0.system_b", "priv/lib", "system/priv/lib"},
+        {"ssd0.system_ex_b", "common_ex/lib", "system_ex/common_ex/lib"},
+        {"ssd0.system_ex_b", "priv_ex/lib", "system_ex/priv_ex/lib"},
+    }};
+    std::vector<SystemModule> modules;
+    for (const auto& folder : folders) {
+        const Node* node = pup.Find(fmt::format("{}/{}", folder.image, folder.path));
+        if (node == nullptr) {
+            continue;
+        }
+        std::vector<std::pair<std::string, const Node*>> files;
+        CollectFiles(*node, folder.target, files);
+        for (auto& [target, file] : files) {
+            if (target.ends_with(".sprx") || target.ends_with(".prx")) {
+                modules.push_back({std::move(target), file, IsLoadable(*file->data)});
+            }
+        }
+    }
+    return modules;
+}
+
+bool InstallModules(const std::vector<SystemModule>& modules, const std::filesystem::path& ps5_root,
+                    const std::function<bool(const ExtractProgress&)>& progress_cb,
+                    std::string* error_message) {
+    std::vector<std::pair<std::string, const Node*>> files;
+    for (const auto& module : modules) {
+        files.emplace_back(module.target, module.node);
+    }
+    return WriteFiles(files, ps5_root, progress_cb, error_message);
 }
 
 } // namespace PS5Pup
