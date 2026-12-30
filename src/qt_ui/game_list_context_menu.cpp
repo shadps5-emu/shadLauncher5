@@ -119,10 +119,10 @@ static DeletePaths ResolveDeletePaths(const std::filesystem::path& addon_install
     Common::FS::PathToQString(paths.game, gameinfo->info.path);
     Common::FS::PathToQString(paths.update, gameinfo->info.update_path);
 
-    if (!addon_install_dir.empty()) {
-        Common::FS::PathToQString(
-            paths.dlc,
-            addon_install_dir / Common::FS::PathFromQString(paths.game).parent_path().filename());
+    // Where shadPS5 looks for it, and add-on packages are installed. Without a serial, the path
+    // would be that of every game's.
+    if (!addon_install_dir.empty() && !gameinfo->info.serial.empty()) {
+        Common::FS::PathToQString(paths.dlc, addon_install_dir / gameinfo->info.serial);
     }
 
     // Without a serial, the path would be that of every game's saves.
