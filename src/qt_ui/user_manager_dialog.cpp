@@ -17,7 +17,7 @@ const QString NamePattern = QStringLiteral("^[A-Za-z0-9_-]{3,16}$");
 
 struct Toggle {
     const char* label;
-    s32 UserAccessibility::*value;
+    s32 UserAccessibility::* value;
 };
 
 const std::array<Toggle, 4> Toggles{{
@@ -173,7 +173,7 @@ QWidget* UserManagerDialog::CreateAccessibilityTab() {
     auto* tab = new QWidget(this);
     auto* form = new QFormLayout(tab);
 
-    const auto intensity = [&](const QString& label, s32 UserAccessibility::*value) {
+    const auto intensity = [&](const QString& label, s32 UserAccessibility::* value) {
         auto* combo = new QComboBox(tab);
         // In the order of the values: 0 off, 1 strong, 2 medium, 3 weak
         combo->addItems({tr("Off"), tr("Strong"), tr("Medium"), tr("Weak")});
