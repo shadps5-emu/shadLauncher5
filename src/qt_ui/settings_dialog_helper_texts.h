@@ -71,6 +71,7 @@ public:
         const QString gpu_dma = tr("Direct Memory Access:\nLets shaders read any memory through its address, if the device supports it. Some games need it, but it can lower performance.");
         const QString gpu_submit_interval = tr("Submit Interval:\nThe number of draws after which work is sent to the graphics card.\nAutomatic sends it only when the game's own work ends.");
         const QString gpu_userfaultfd = tr("Track Memory with userfaultfd:\nFollows the game's memory writes with Linux's userfaultfd instead of signals.");
+        const QString gpu_shader_cache = tr("Shader Cache:\nSaves each game's compiled shaders and loads them the next time it starts, so that it stutters less. A new version of shadPS5 or of the graphics driver makes the cache anew. To delete it, right-click the game.");
         //audio
         const QString audio_volume = tr("Volume:\nThe volume of the games. Above 100% the sound can distort.\nIf a game is running, it changes when you apply or save.");
         const QString audio_backend = tr("Backend:\nThe library that plays the sound. OpenAL can also play surround sound over headphones (HRTF).");

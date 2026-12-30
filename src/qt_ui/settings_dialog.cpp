@@ -219,6 +219,7 @@ SettingsDialog::SettingsDialog(std::shared_ptr<GUISettings> gui_settings,
     SubscribeRowHelpText(ui->directMemoryAccessCheckBox, helptexts.settings.gpu_dma);
     SubscribeRowHelpText(ui->submitDrawIntervalSpinBox, helptexts.settings.gpu_submit_interval);
     SubscribeRowHelpText(ui->userfaultfdCheckBox, helptexts.settings.gpu_userfaultfd);
+    SubscribeRowHelpText(ui->pipelineCacheCheckBox, helptexts.settings.gpu_shader_cache);
 
     // Audio
     SubscribeRowHelpText(ui->volumeSlider, helptexts.settings.audio_volume);
@@ -607,6 +608,7 @@ void SettingsDialog::LoadValuesFromConfig() {
     ui->directMemoryAccessCheckBox->setChecked(m_emu_settings->IsDirectMemoryAccessEnabled());
     ui->submitDrawIntervalSpinBox->setValue(m_emu_settings->GetSubmitDrawInterval());
     ui->userfaultfdCheckBox->setChecked(m_emu_settings->IsUserfaultfd());
+    ui->pipelineCacheCheckBox->setChecked(m_emu_settings->IsPipelineCacheEnabled());
 
     // ------------------ Audio tab -------------------------------------------------------
     ui->volumeSlider->setValue(m_emu_settings->GetVolumeSlider());
@@ -796,6 +798,7 @@ void SettingsDialog::ApplyValuesToBackend() {
                                                  is_specific);
     m_emu_settings->SetSubmitDrawInterval(ui->submitDrawIntervalSpinBox->value(), is_specific);
     m_emu_settings->SetUserfaultfd(ui->userfaultfdCheckBox->isChecked(), is_specific);
+    m_emu_settings->SetPipelineCacheEnabled(ui->pipelineCacheCheckBox->isChecked(), is_specific);
 
     // ------------------ Audio tab -------------------------------------------------------
     m_emu_settings->SetVolumeSlider(ui->volumeSlider->value(), is_specific);
@@ -1131,6 +1134,7 @@ void SettingsDialog::MapUIControls() {
     m_uiSettingMap[ui->directMemoryAccessCheckBox] = {"direct_memory_access_enabled", "GPU"};
     m_uiSettingMap[ui->submitDrawIntervalSpinBox] = {"submit_draw_interval", "GPU"};
     m_uiSettingMap[ui->userfaultfdCheckBox] = {"userfaultfd", "GPU"};
+    m_uiSettingMap[ui->pipelineCacheCheckBox] = {"pipeline_cache_enabled", "Vulkan"};
     m_uiSettingMap[ui->volumeSlider] = {"volume_slider", "General"};
     m_uiSettingMap[ui->audioBackendComboBox] = {"audio_backend", "Audio"};
     m_uiSettingMap[ui->sdlMainDeviceComboBox] = {"sdl_main_output_device", "Audio"};

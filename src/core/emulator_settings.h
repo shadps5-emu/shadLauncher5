@@ -384,6 +384,7 @@ struct VulkanSettings {
     Setting<bool> vkhost_markers{false};
     Setting<bool> vkguest_markers{false};
     Setting<bool> vkcrash_diagnostic_enabled{false};
+    Setting<bool> pipeline_cache_enabled{true};
 
     std::vector<OverrideItem> GetOverrideableFields() const {
         return std::vector<OverrideItem>{
@@ -394,11 +395,14 @@ struct VulkanSettings {
             make_override<VulkanSettings>("vkguest_markers", &VulkanSettings::vkguest_markers),
             make_override<VulkanSettings>("vkcrash_diagnostic_enabled",
                                           &VulkanSettings::vkcrash_diagnostic_enabled),
+            make_override<VulkanSettings>("pipeline_cache_enabled",
+                                          &VulkanSettings::pipeline_cache_enabled),
         };
     }
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VulkanSettings, gpu_id, vkvalidation_enabled, vkhost_markers,
-                                   vkguest_markers, vkcrash_diagnostic_enabled)
+                                   vkguest_markers, vkcrash_diagnostic_enabled,
+                                   pipeline_cache_enabled)
 
 // -------------------------------
 // Main manager
@@ -611,6 +615,7 @@ public:
     SETTING_FORWARD_BOOL(m_vulkan, VkHostMarkers, vkhost_markers)
     SETTING_FORWARD_BOOL(m_vulkan, VkGuestMarkers, vkguest_markers)
     SETTING_FORWARD_BOOL(m_vulkan, VkCrashDiagnosticEnabled, vkcrash_diagnostic_enabled)
+    SETTING_FORWARD_BOOL(m_vulkan, PipelineCacheEnabled, pipeline_cache_enabled)
 
 #undef SETTING_FORWARD
 #undef SETTING_FORWARD_BOOL
