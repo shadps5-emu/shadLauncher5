@@ -50,6 +50,12 @@ void UserManager::CreateUserDirs(s32 user_id) {
     }
 }
 
+void UserManager::CreateAllUserDirs() const {
+    for (const auto& user : m_users.user) {
+        CreateUserDirs(user.user_id);
+    }
+}
+
 bool UserManager::AddUser(const User& user) {
     if (user.user_id < USER_ID_FIRST || user.user_id > USER_ID_LAST ||
         GetUserByID(user.user_id) != nullptr) {

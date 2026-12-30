@@ -19,7 +19,6 @@ enum class PathType {
     AddonDir,           // Where DLCs are installed.
     HomeDir,            // PS5 /user/home
     Ps5Dir,             // PS5 root, "/"
-    SysModuleDir,       // Where system modules are stored.
     LogDir,             // Where log files are stored.
     CustomConfigs,      // Where custom files for different games are stored.
     CustomInputConfigs, // Where custom input config files for different games are stored.
@@ -34,9 +33,8 @@ enum class PathType {
 // Sub-directories contained within a user data directory
 constexpr auto VERSION_DIR = "versions";
 constexpr auto ADDON_DIR = "addcont";
-constexpr auto PS5_DIR = "ps5";
-constexpr auto HOME_DIR = "ps5/user/home";
-constexpr auto SYSMODULES_DIR = "sys_modules";
+constexpr auto PS5_DIR = "sys_fw";
+constexpr auto HOME_DIR = "user/home"; // in the PS5's root folder
 constexpr auto LOG_DIR = "log";
 constexpr auto CUSTOM_CONFIGS = "custom_configs";
 constexpr auto CUSTOM_INPUT_CONFIGS = "custom_input_configs";
@@ -49,6 +47,14 @@ constexpr auto THEMES_DIR = "themes";
 
 // Filenames
 constexpr auto LOG_FILE = "shadLauncher5.txt";
+
+/**
+ * Makes a folder the PS5's root folder, for the Ps5Dir and HomeDir paths. Creates the users' folder
+ * and those that shadPS5 loads the system modules from in it, if they aren't there.
+ *
+ * @param root The new root folder
+ */
+void SetPs5Root(const std::filesystem::path& root);
 
 /**
  * Gets the filesystem path associated with the PathType enum.

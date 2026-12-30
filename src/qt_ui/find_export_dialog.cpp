@@ -109,7 +109,7 @@ QVariant ExportHitsModel::data(const QModelIndex& index, int role) const {
         return QApplication::palette().color(QPalette::PlaceholderText);
     }
     if (role == Qt::ToolTipRole && index.column() == ColSource) {
-        return src.from_sys_modules ? QObject::tr("From your sys_modules folder")
+        return src.from_sys_modules ? QObject::tr("From your sys_fw folder")
                                     : QObject::tr("Shipped with the game");
     }
     return {};
@@ -157,7 +157,7 @@ FindExportDialog::FindExportDialog(const QString& title, std::filesystem::path g
     m_query->setPlaceholderText(tr("Function name, part of a name, or NID..."));
     m_query->setClearButtonEnabled(true);
     m_query->setText(initial_query);
-    m_includeSys = new QCheckBox(tr("Also search sys_modules"), this);
+    m_includeSys = new QCheckBox(tr("Also search sys_fw"), this);
     m_includeSys->setToolTip(tr("Include the modules in %1").arg(PathString(m_sysDir)));
     m_includeSys->setChecked(include_sys_modules || m_gameRoot.empty());
     m_includeSys->setEnabled(!m_gameRoot.empty()); // sys-only search always includes it
@@ -289,7 +289,7 @@ void FindExportDialog::startSysIndex() {
                 self->m_progress->setRange(0, static_cast<int>(total));
                 self->m_progress->setValue(static_cast<int>(done));
                 self->m_progressText =
-                    tr("Indexing sys_modules: %1 (%2/%3)").arg(f).arg(done).arg(total);
+                    tr("Indexing sys_fw: %1 (%2/%3)").arg(f).arg(done).arg(total);
                 self->updateStatus();
             },
             Qt::QueuedConnection);
@@ -341,9 +341,9 @@ void FindExportDialog::updateStatus() {
     }
     if (m_sysIndex && m_includeSys->isChecked()) {
         if (m_sysIndex->sources.empty()) {
-            parts << tr("sys_modules: no modules found in %1").arg(PathString(m_sysDir));
+            parts << tr("sys_fw: no modules found in %1").arg(PathString(m_sysDir));
         } else {
-            auto [t, p] = describe(*m_sysIndex, tr("sys_modules"));
+            auto [t, p] = describe(*m_sysIndex, tr("sys_fw"));
             parts << t;
             problems << p;
         }
@@ -385,8 +385,8 @@ void FindExportDialog::runSearch() {
         }
     }
     const bool still_indexing = m_gameIndexing || (m_sysIndexing && m_includeSys->isChecked());
-    const QString scope = m_gameRoot.empty()          ? tr("sys_modules")
-                          : m_includeSys->isChecked() ? tr("this game or sys_modules")
+    const QString scope = m_gameRoot.empty()          ? tr("sys_fw")
+                          : m_includeSys->isChecked() ? tr("this game or sys_fw")
                                                       : tr("this game");
     if (query.isEmpty()) {
         m_verdict->setText(tr("Type a function name, part of one, or a NID."));

@@ -123,15 +123,25 @@ const std::vector<bool> EmulatorSettingsImpl::GetGameInstallDirsEnabled() {
     return enabled_dirs;
 }
 
-std::filesystem::path EmulatorSettingsImpl::GetSysModulesDir() {
-    if (m_general.sys_modules_dir.value.empty()) {
-        return Common::FS::GetUserPath(Common::FS::PathType::SysModuleDir);
-    }
-    return m_general.sys_modules_dir.value;
+static std::filesystem::path DefaultSysFwDir() {
+    return Common::FS::GetUserPath(Common::FS::PathType::UserDir) / Common::FS::PS5_DIR;
 }
 
-void EmulatorSettingsImpl::SetSysModulesDir(const std::filesystem::path& dir) {
-    m_general.sys_modules_dir.value = dir;
+std::filesystem::path EmulatorSettingsImpl::GetSysFwDir() {
+    return m_general.sys_fw_dir.value.empty() ? DefaultSysFwDir() : m_general.sys_fw_dir.value;
+}
+
+void EmulatorSettingsImpl::SetSysFwDir(const std::filesystem::path& dir) {
+    // The user folder's is stored as empty, so that it's still right when that folder is moved.
+    m_general.sys_fw_dir.value = dir == DefaultSysFwDir() ? std::filesystem::path{} : dir;
+    ApplySysFwDir();
+}
+
+void EmulatorSettingsImpl::ApplySysFwDir() {
+    std::error_code ec;
+    const auto dir = GetSysFwDir();
+    // As shadPS5 does when it isn't there
+    Common::FS::SetPs5Root(std::filesystem::is_directory(dir, ec) ? dir : DefaultSysFwDir());
 }
 
 std::filesystem::path EmulatorSettingsImpl::GetAddonInstallDir() {
@@ -283,6 +293,7 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
                         }
                     }
                 });
+                ApplySysFwDir();
             } else {
                 // No config.json yet: start from defaults and write them out.
                 SetDefaultValues();
@@ -338,6 +349,7 @@ void EmulatorSettingsImpl::SetDefaultValues() {
     ForEachGroup(*this, [](auto& group, const char*) {
         group = std::remove_reference_t<decltype(group)>{};
     });
+    ApplySysFwDir();
 }
 
 std::vector<std::string> EmulatorSettingsImpl::GetAllOverrideableKeys() const {

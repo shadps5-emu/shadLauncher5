@@ -1181,10 +1181,10 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     QAction* dump_elf_info = manage_game_menu->addAction(tr("&Dump ELF Info from eboot.bin..."));
     QAction* module_elf_info = manage_game_menu->addAction(tr("ELF Info for a &Module..."));
     module_elf_info->setToolTip(tr("Pick any module of the game (sce_module or any other folder) "
-                                   "or of sys_modules and open it in ELF Info."));
+                                   "or of sys_fw and open it in ELF Info."));
     QAction* tech_info = manage_game_menu->addAction(tr("Engine && &Middleware Info..."));
     QAction* find_export = manage_game_menu->addAction(tr("&Find Export..."));
-    find_export->setToolTip(tr("Find which of the game's modules (or sys_modules) provides a "
+    find_export->setToolTip(tr("Find which of the game's modules (or sys_fw) provides a "
                                "function, by name or NID."));
 
     // Categories menu
@@ -1505,7 +1505,7 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
 
                     auto* dialog = new ElfInfoDialog(title, *result.info, suggested_name, frame,
                                                      result.data, title);
-                    dialog->SetGameContext(game_root, EmulatorSettings.GetSysModulesDir(), title);
+                    dialog->SetGameContext(game_root, EmulatorSettings.GetSysFwDir(), title);
                     dialog->setAttribute(Qt::WA_DeleteOnClose);
                     dialog->show();
                 });
@@ -1530,7 +1530,7 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     connect(module_elf_info, &QAction::triggered, frame, [frame, name, serial, current_game] {
         const QString title = name % QStringLiteral(" [") % serial % QStringLiteral("]");
         auto* dialog = new ModulePickerDialog(title, std::filesystem::path(current_game.path),
-                                              EmulatorSettings.GetSysModulesDir(),
+                                              EmulatorSettings.GetSysFwDir(),
                                               /*include_sys_modules=*/false, frame);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();
@@ -1539,7 +1539,7 @@ void GameListContextMenu::Show(const game_info& gameinfo, const QPoint& global_p
     connect(find_export, &QAction::triggered, frame, [frame, name, serial, current_game] {
         const QString title = name % QStringLiteral(" [") % serial % QStringLiteral("]");
         auto* dialog = new FindExportDialog(title, std::filesystem::path(current_game.path),
-                                            EmulatorSettings.GetSysModulesDir(), QString(),
+                                            EmulatorSettings.GetSysFwDir(), QString(),
                                             /*include_sys_modules=*/false, frame);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();

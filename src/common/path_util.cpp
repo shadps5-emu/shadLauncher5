@@ -12,6 +12,14 @@ namespace Common::FS {
 
 namespace fs = std::filesystem;
 
+static void CreatePs5Folders(const fs::path& root) {
+    for (const char* dir : {"system/common/lib", "system/priv/lib", "system_ex/common_ex/lib",
+                            "system_data", HOME_DIR}) {
+        std::error_code ec;
+        fs::create_directories(root / dir, ec);
+    }
+}
+
 static auto UserPaths = [] {
     auto user_dir = std::filesystem::current_path() / "user";
 
@@ -25,10 +33,9 @@ static auto UserPaths = [] {
     create_path(PathType::UserDir, user_dir);
     create_path(PathType::VersionDir, user_dir / VERSION_DIR);
     create_path(PathType::AddonDir, user_dir / ADDON_DIR);
-    std::filesystem::create_directories(user_dir / HOME_DIR);
+    CreatePs5Folders(user_dir / PS5_DIR);
     create_path(PathType::Ps5Dir, user_dir / PS5_DIR);
-    create_path(PathType::HomeDir, user_dir / HOME_DIR);
-    create_path(PathType::SysModuleDir, user_dir / SYSMODULES_DIR);
+    create_path(PathType::HomeDir, user_dir / PS5_DIR / HOME_DIR);
     create_path(PathType::LogDir, user_dir / LOG_DIR);
     create_path(PathType::CustomConfigs, user_dir / CUSTOM_CONFIGS);
     create_path(PathType::CustomInputConfigs, user_dir / CUSTOM_INPUT_CONFIGS);
@@ -41,6 +48,12 @@ static auto UserPaths = [] {
 
     return paths;
 }();
+
+void SetPs5Root(const fs::path& root) {
+    CreatePs5Folders(root);
+    UserPaths.insert_or_assign(PathType::Ps5Dir, root);
+    UserPaths.insert_or_assign(PathType::HomeDir, root / HOME_DIR);
+}
 
 const fs::path& GetUserPath(PathType shad_path) {
     return UserPaths.at(shad_path);

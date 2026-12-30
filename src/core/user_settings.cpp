@@ -92,6 +92,8 @@ bool UserSettingsImpl::Load() {
             Save();
         }
 
+        m_userManager.CreateAllUserDirs();
+
         LOG_DEBUG(Config, "User settings loaded successfully");
         return true;
     } catch (const std::exception& e) {

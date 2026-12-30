@@ -227,14 +227,13 @@ void MainWindow::createConnects() {
         connect(sync_nids, &QAction::triggered, this,
                 [this] { NidCatalogSync::RunWithProgress(this); });
 
-        auto* sys_modules_info = new QAction(tr("sys_modules ELF &Info..."), this);
+        auto* sys_modules_info = new QAction(tr("sys_fw ELF &Info..."), this);
         sys_modules_info->setToolTip(
-            tr("Browse the modules in your sys_modules folder and open any of them in ELF Info."));
+            tr("Browse the modules in your sys_fw folder and open any of them in ELF Info."));
         ui->menuUtilities->insertAction(ui->actionSetup_Wizard, sys_modules_info);
         connect(sys_modules_info, &QAction::triggered, this, [this] {
-            auto* dialog =
-                new ModulePickerDialog(tr("sys_modules"), {}, m_emu_settings->GetSysModulesDir(),
-                                       /*include_sys_modules=*/true, this);
+            auto* dialog = new ModulePickerDialog(tr("sys_fw"), {}, m_emu_settings->GetSysFwDir(),
+                                                  /*include_sys_modules=*/true, this);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             dialog->show();
         });

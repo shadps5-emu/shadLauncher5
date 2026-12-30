@@ -1578,22 +1578,22 @@
          </widget>
         </item>
         <item>
-         <widget class="QGroupBox" name="sysmodulesGroupBox">
+         <widget class="QGroupBox" name="sysFwGroupBox">
           <property name="title">
-           <string>PS5 Sysmodules Path</string>
+           <string>System Firmware Folder</string>
           </property>
           <layout class="QVBoxLayout" name="dlcFolderGroupBox_4">
            <item>
             <layout class="QHBoxLayout" name="horizontalLayout_18">
              <item>
-              <widget class="QLineEdit" name="currentSysmodulesPath">
+              <widget class="QLineEdit" name="currentSysFwPath">
                <property name="readOnly">
                 <bool>true</bool>
                </property>
               </widget>
              </item>
              <item>
-              <widget class="QPushButton" name="browseSysmodulesButton">
+              <widget class="QPushButton" name="browseSysFwButton">
                <property name="text">
                 <string>Browse</string>
                </property>

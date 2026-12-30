@@ -92,7 +92,7 @@ struct OverrideItem {
 };
 
 template <typename Struct, typename T>
-inline OverrideItem make_override(const char* key, Setting<T> Struct::*member) {
+inline OverrideItem make_override(const char* key, Setting<T> Struct::* member) {
     return OverrideItem{
         key,
         [member, key](void* base, const nlohmann::json& entry, std::vector<std::string>& changed) {
@@ -151,7 +151,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GameInstallDir, path, enabled)
 struct GeneralSettings {
     Setting<std::vector<GameInstallDir>> install_dirs;
     Setting<std::filesystem::path> addon_install_dir;
-    Setting<std::filesystem::path> sys_modules_dir;
+    // The PS5's root folder: its system modules, and the users with their save data and trophies.
+    // Empty is the user folder's sys_fw.
+    Setting<std::filesystem::path> sys_fw_dir;
 
     Setting<bool> show_fps_counter{false};
     // The system language, as sceSystemServiceParamGetInt gives it: 1 is English (US).
@@ -192,11 +194,11 @@ struct GeneralSettings {
         };
     }
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeneralSettings, install_dirs, addon_install_dir,
-                                   sys_modules_dir, show_fps_counter, console_language, date_format,
-                                   time_format, time_zone, summertime_auto, volume_slider,
-                                   trophy_popup_disabled, trophy_notification_duration,
-                                   trophy_notification_side, redzone_patches)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeneralSettings, install_dirs, addon_install_dir, sys_fw_dir,
+                                   show_fps_counter, console_language, date_format, time_format,
+                                   time_zone, summertime_auto, volume_slider, trophy_popup_disabled,
+                                   trophy_notification_duration, trophy_notification_side,
+                                   redzone_patches)
 
 // -------------------------------
 // Log settings
@@ -439,8 +441,8 @@ public:
     const std::vector<bool> GetGameInstallDirsEnabled();
     const std::vector<GameInstallDir>& GetAllGameInstallDirs() const;
 
-    std::filesystem::path GetSysModulesDir();
-    void SetSysModulesDir(const std::filesystem::path& dir);
+    std::filesystem::path GetSysFwDir();
+    void SetSysFwDir(const std::filesystem::path& dir);
     std::filesystem::path GetAddonInstallDir();
     void SetAddonInstallDir(const std::filesystem::path& dir);
 
@@ -453,6 +455,9 @@ private:
     GPUSettings m_gpu{};
     VulkanSettings m_vulkan{};
     ConfigMode m_configMode{ConfigMode::Default};
+
+    // Makes it the PS5's root folder, for the users' paths.
+    void ApplySysFwDir();
 
     // Calls func with each group and its section's name.
     template <typename Self, typename Func>

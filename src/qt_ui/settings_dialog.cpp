@@ -12,6 +12,7 @@
 #include "common/path_util.h"
 #include "core/emulator_settings.h"
 #include "core/emulator_state.h"
+#include "core/user_settings.h"
 #include "game_info.h"
 #include "gui_application.h"
 #include "gui_settings.h"
@@ -144,9 +145,9 @@ SettingsDialog::SettingsDialog(std::shared_ptr<GUISettings> gui_settings,
     SubscribeHelpText(ui->dlcFolderGroupBox_2, helptexts.settings.paths_dlcDir);
     SubscribeHelpText(ui->currentDLCFolder, helptexts.settings.paths_dlcDir);
     SubscribeHelpText(ui->browseDLCButton, helptexts.settings.paths_dlcDir_browse);
-    SubscribeHelpText(ui->sysmodulesGroupBox, helptexts.settings.paths_sysmodulesDir);
-    SubscribeHelpText(ui->currentSysmodulesPath, helptexts.settings.paths_sysmodulesDir);
-    SubscribeHelpText(ui->browseSysmodulesButton, helptexts.settings.paths_sysmodulesDir_browse);
+    SubscribeHelpText(ui->sysFwGroupBox, helptexts.settings.paths_sysFwDir);
+    SubscribeHelpText(ui->currentSysFwPath, helptexts.settings.paths_sysFwDir);
+    SubscribeHelpText(ui->browseSysFwButton, helptexts.settings.paths_sysFwDir_browse);
 
     // General
     SubscribeHelpText(ui->ScanDepthGroupBox, helptexts.settings.general_scan_depth_combo);
@@ -459,18 +460,19 @@ void SettingsDialog::PathTabConnections() {
             ui->currentDLCFolder->setText(dlc_folder_path_string);
         }
     });
-    // -----------Sys Modules Folder --------------------------------------------------------------
-    connect(ui->browseSysmodulesButton, &QPushButton::clicked, this, [this]() {
-        const auto sysmodules_path = m_emu_settings->GetSysModulesDir();
+    // -----------System Firmware Folder
+    // --------------------------------------------------------------
+    connect(ui->browseSysFwButton, &QPushButton::clicked, this, [this]() {
+        const auto sys_fw_path = m_emu_settings->GetSysFwDir();
         QString initial_path;
-        Common::FS::PathToQString(initial_path, sysmodules_path);
+        Common::FS::PathToQString(initial_path, sys_fw_path);
 
-        QString sysmodules_path_string = QFileDialog::getExistingDirectory(
-            this, tr("Select directory for System modules"), initial_path);
+        QString sys_fw_path_string = QFileDialog::getExistingDirectory(
+            this, tr("Select the system firmware folder"), initial_path);
 
-        auto file_path = Common::FS::PathFromQString(sysmodules_path_string);
+        auto file_path = Common::FS::PathFromQString(sys_fw_path_string);
         if (!file_path.empty()) {
-            ui->currentSysmodulesPath->setText(sysmodules_path_string);
+            ui->currentSysFwPath->setText(sys_fw_path_string);
         }
     });
 }
@@ -693,11 +695,11 @@ void SettingsDialog::LoadValuesFromConfig() {
     QString dlc_folder_path_string;
     Common::FS::PathToQString(dlc_folder_path_string, dlc_folder_path);
     ui->currentDLCFolder->setText(dlc_folder_path_string);
-    // ------------------ Sys Modules Folder--------------------------------------------------
-    const auto sysmodules_path = m_emu_settings->GetSysModulesDir();
-    QString sysmodules_path_string;
-    Common::FS::PathToQString(sysmodules_path_string, sysmodules_path);
-    ui->currentSysmodulesPath->setText(sysmodules_path_string);
+    // ------------------ System Firmware Folder--------------------------------------------------
+    const auto sys_fw_path = m_emu_settings->GetSysFwDir();
+    QString sys_fw_path_string;
+    Common::FS::PathToQString(sys_fw_path_string, sys_fw_path);
+    ui->currentSysFwPath->setText(sys_fw_path_string);
     // ----------GUI Settings --------------------------------------
     ui->ScanDepthComboBox->setCurrentIndex(
         m_gui_settings->GetValue(GUI::general_directory_depth_scanning).toInt() - 1);
@@ -864,8 +866,9 @@ void SettingsDialog::ApplyValuesToBackend() {
     }
     m_emu_settings->SetAllGameInstallDirs(dirs);
     m_emu_settings->SetAddonInstallDir(Common::FS::PathFromQString(ui->currentDLCFolder->text()));
-    m_emu_settings->SetSysModulesDir(
-        Common::FS::PathFromQString(ui->currentSysmodulesPath->text()));
+    m_emu_settings->SetSysFwDir(Common::FS::PathFromQString(ui->currentSysFwPath->text()));
+    // The users have their folders in it.
+    UserSettings.Load();
 }
 
 // ---------------------------- Button box handling ----------------------------
@@ -1228,11 +1231,11 @@ void SettingsDialog::DisableNonOverrideableSettings() {
     }
 
     // Path controls (always global)
-    QList<QObject*> pathControls = {ui->gameFoldersListWidget,  ui->addFolderButton,
-                                    ui->removeFolderButton,     ui->currentDLCFolder,
-                                    ui->browseDLCButton,        ui->currentSysmodulesPath,
-                                    ui->browseSysmodulesButton, ui->gameFoldersGroupBox,
-                                    ui->dlcFolderGroupBox,      ui->sysmodulesGroupBox};
+    QList<QObject*> pathControls = {ui->gameFoldersListWidget, ui->addFolderButton,
+                                    ui->removeFolderButton,    ui->currentDLCFolder,
+                                    ui->browseDLCButton,       ui->currentSysFwPath,
+                                    ui->browseSysFwButton,     ui->gameFoldersGroupBox,
+                                    ui->dlcFolderGroupBox,     ui->sysFwGroupBox};
 
     for (QObject* control : pathControls) {
         QWidget* widget = qobject_cast<QWidget*>(control);

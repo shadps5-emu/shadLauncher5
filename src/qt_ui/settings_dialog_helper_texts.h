@@ -26,8 +26,8 @@ public:
         const QString paths_gameDir_remove = tr("Remove Folder:\\nRemove the selected folder from the list of game installation folders.");
         const QString paths_dlcDir = tr("DLC Path:\\nThe folder where game DLC is loaded from.");
         const QString paths_dlcDir_browse = tr("Browse:\\nBrowse for a folder to set as the DLC path.");
-        const QString paths_sysmodulesDir = tr("System Modules Folder:\\nThe folder where system modules are loaded from.");
-        const QString paths_sysmodulesDir_browse = tr("Browse:\\nBrowse for a folder to set as the System Modules folder.");
+        const QString paths_sysFwDir = tr("System Firmware Folder:\\nThe console's root folder. System modules go to system/common/lib, system/priv/lib and system_ex/common_ex/lib in it.\\nThe users' save data and trophies are in it too: with another folder, games don't have those of this one.");
+        const QString paths_sysFwDir_browse = tr("Browse:\\nBrowse for a folder to set as the System Firmware folder.");
         //log
         const QString log_filter = tr("Log Filter:\\nFilters the log to only print specific information.\\nExamples: \"Core:Debug\" \"Lib.Pad:Debug Common.Filesystem:Error\" \"*:Critical\"\\nLevels: trace, debug, info, warning, error, critical, off - in this order, a specific level silences all levels preceding it in the list and logs every level after it.");
         const QString log_enable = tr("Enable Logging:\\nEnables logging.\\nDo not change this if you do not know what you're doing!\\nWhen asking for help, make sure this setting is ENABLED.");
