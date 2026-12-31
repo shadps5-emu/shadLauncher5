@@ -907,7 +907,9 @@ void MainWindow::StartGameWithArgs(const game_info& game, QStringList args) {
             QMessageBox::critical(nullptr, tr("Run Game"), QString(tr("Eboot.bin file not found")));
             return;
         }
-        StartEmulator(ebootPath, args);
+        // shadPS5 finds the eboot in an archive itself. Not every version takes a path inside a
+        // ".pkg".
+        StartEmulator(Core::FileSys::IsGameArchiveFile(basePath) ? basePath : ebootPath, args);
         last_game_info = selected_game_info;
 
         // UpdateToolbarButtons();
