@@ -1137,7 +1137,7 @@ void VersionDialog::PopulateDownloadTree() {
     QList<QTreeWidgetItem*> otherItems;
     bool foundPreRelease = false;
 
-    auto isVersionGreaterThan_0_16_0 = [](const QString& tagName) -> bool {
+    auto isSupportedRelease = [](const QString& tagName) -> bool {
         QRegularExpression versionRegex(R"(v\.?(\d+)\.(\d+)\.(\d+))");
         QRegularExpressionMatch match = versionRegex.match(tagName);
         if (match.hasMatch()) {
@@ -1145,7 +1145,7 @@ void VersionDialog::PopulateDownloadTree() {
             int minor = match.captured(2).toInt();
             if (major > 0)
                 return true;
-            if (major == 0 && minor >= 16)
+            if (major == 0 && minor >= 1)
                 return true;
         }
         return false;
@@ -1163,7 +1163,7 @@ void VersionDialog::PopulateDownloadTree() {
             continue;
         }
 
-        if (isVersionGreaterThan_0_16_0(tagName)) {
+        if (isSupportedRelease(tagName)) {
             QTreeWidgetItem* item = new QTreeWidgetItem();
             item->setText(0, tagName);
             otherItems.append(item);
