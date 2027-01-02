@@ -497,6 +497,9 @@ void SettingsDialog::OtherConnections() {
     ui->updaterGroupBox->setVisible(false);
 #endif
 
+    connect(ui->updateCompatibilityButton, &QPushButton::clicked, this,
+            &SettingsDialog::CompatUpdateRequested);
+
     // ------------------ Audio tab ------------------------------------------------------
     connect(ui->volumeSlider, &QSlider::valueChanged, ui->volumeSpinBox, &QSpinBox::setValue);
     connect(ui->volumeSpinBox, &QSpinBox::valueChanged, ui->volumeSlider, &QSlider::setValue);
@@ -1243,6 +1246,7 @@ void SettingsDialog::DisableNonOverrideableSettings() {
                                        ui->showBackgroundImageCheckBox,
                                        ui->backgroundImageOpacitySlider,
                                        ui->checkCompatibilityOnStartupCheckBox,
+                                       ui->updateCompatibilityButton,
                                        ui->updaterCheckBox,
                                        ui->changelogCheckBox,
                                        ui->ScanDepthComboBox};
